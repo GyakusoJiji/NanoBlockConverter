@@ -9,6 +9,7 @@ import {
 import { BaseplateOption } from '../core/nanoblock/catalog';
 import { LAYER_HEIGHT_MM, STUD_PITCH_MM } from '../core/nanoblock/constants';
 import { BomEntry, BuildabilityReport } from '../core/solver/types';
+import { useI18n } from '../i18n/I18nContext';
 import { PartThumbnail } from './PartThumbnail';
 
 interface BuildabilityAuditDrawerProps {
@@ -28,10 +29,12 @@ export const BuildabilityAuditDrawer: React.FC<BuildabilityAuditDrawerProps> = (
   onHighlightBrickIds,
   onExportCsv,
 }) => {
+  const { locale, t } = useI18n();
+
   if (!report) {
     return (
       <aside className="right-drawer">
-        <div className="drawer-empty">モデルをナノブロック変換すると構造診断と部品表が表示されます。</div>
+        <div className="drawer-empty">{t.audit.emptyMessage}</div>
       </aside>
     );
   }
@@ -44,15 +47,15 @@ export const BuildabilityAuditDrawer: React.FC<BuildabilityAuditDrawerProps> = (
     <aside className="right-drawer">
       <div className="drawer-section">
         <div className="section-header">
-          <h3>実物組立性チェック</h3>
+          <h3>{t.audit.title}</h3>
           <span className={`status-pill ${report.isBuildable ? 'ok' : 'warn'}`}>
             {report.isBuildable ? (
               <>
-                <ShieldCheck size={13} /> 組立OK
+                <ShieldCheck size={13} /> {t.audit.buildableOk}
               </>
             ) : (
               <>
-                <ShieldAlert size={13} /> 要調整
+                <ShieldAlert size={13} /> {t.audit.needsFix}
               </>
             )}
           </span>
@@ -61,21 +64,21 @@ export const BuildabilityAuditDrawer: React.FC<BuildabilityAuditDrawerProps> = (
         <div className="score-card">
           <div className="score-ring">
             <span className="score-num">{report.score}</span>
-            <span className="score-label">点</span>
+            <span className="score-label">{t.audit.scoreUnit}</span>
           </div>
           <div className="score-metrics">
-            <div>総パーツ数: <strong>{totalParts} 個</strong></div>
-            <div>横×奥行: <strong>{spanX}×{spanZ} ポッチ</strong></div>
-            <div>実寸幅: <strong>{(spanX * STUD_PITCH_MM).toFixed(0)}×{(spanZ * STUD_PITCH_MM).toFixed(0)} mm</strong></div>
-            <div>縦ピッチ: <strong>1段 {LAYER_HEIGHT_MM} mm</strong></div>
-            <div>跨ぎロック率: <strong>{Math.round(report.interlockingCrossSeamRatio * 100)}%</strong></div>
+            <div>{t.audit.totalPartsLabel} <strong>{t.audit.totalPartsValue(totalParts)}</strong></div>
+            <div>{t.audit.footprintLabel} <strong>{t.audit.footprintValue(spanX, spanZ)}</strong></div>
+            <div>{t.audit.physicalSizeLabel} <strong>{(spanX * STUD_PITCH_MM).toFixed(0)}×{(spanZ * STUD_PITCH_MM).toFixed(0)} mm</strong></div>
+            <div>{t.audit.layerPitchLabel} <strong>{t.audit.layerPitchValue(LAYER_HEIGHT_MM)}</strong></div>
+            <div>{t.audit.crossSeamLabel} <strong>{Math.round(report.interlockingCrossSeamRatio * 100)}%</strong></div>
           </div>
         </div>
 
         {report.issues.length === 0 ? (
           <div className="ok-banner">
             <CheckCircle2 size={15} />
-            <span>宙浮き・支えなし・重複はゼロです。実際のナノブロックで安定して組み立てられます。</span>
+            <span>{t.audit.okBanner}</span>
           </div>
         ) : (
           <div className="issues-list">
@@ -84,10 +87,10 @@ export const BuildabilityAuditDrawer: React.FC<BuildabilityAuditDrawerProps> = (
                 key={i}
                 className={`issue-card ${issue.severity}`}
                 onClick={() => onHighlightBrickIds(issue.brickIds)}
-                title="クリックで該当ブロックへ注目"
+                title={t.audit.issueClickTitle}
               >
                 <AlertTriangle size={14} />
-                <span>{issue.messageJa}</span>
+                <span>{locale === 'en' ? issue.messageEn : issue.messageJa}</span>
               </div>
             ))}
             {recommendedBaseplate && (
@@ -95,7 +98,7 @@ export const BuildabilityAuditDrawer: React.FC<BuildabilityAuditDrawerProps> = (
                 className="btn btn-primary btn-full"
                 onClick={() => onEnableRecommendedBaseplate(recommendedBaseplate)}
               >
-                推奨ベースプレート ({recommendedBaseplate}) をONにする
+                {t.audit.enableRecommendedBaseplate(recommendedBaseplate)}
               </button>
             )}
           </div>
@@ -104,8 +107,8 @@ export const BuildabilityAuditDrawer: React.FC<BuildabilityAuditDrawerProps> = (
 
       <div className="drawer-section drawer-bom">
         <div className="section-header">
-          <h3>必要パーツ一覧 ({bom.length}種)</h3>
-          <button className="btn-xs" onClick={onExportCsv} title="CSVダウンロード">
+          <h3>{t.audit.bomTitle(bom.length)}</h3>
+          <button className="btn-xs" onClick={onExportCsv} title={t.audit.csvTitle}>
             <FileSpreadsheet size={12} /> CSV
           </button>
         </div>
@@ -120,10 +123,12 @@ export const BuildabilityAuditDrawer: React.FC<BuildabilityAuditDrawerProps> = (
                 size={30}
               />
               <div className="bom-info">
-                <div className="bom-part">{item.partNameJa}</div>
+                <div className="bom-part">
+                  {locale === 'en' ? item.partNameEn : item.partNameJa}
+                </div>
                 <div className="bom-color">
                   <span className="mini-dot" style={{ background: item.colorHex }} />
-                  {item.colorNameJa}
+                  {locale === 'en' ? item.colorNameEn : item.colorNameJa}
                 </div>
               </div>
               <div className="bom-qty">×{item.count}</div>

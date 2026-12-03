@@ -322,10 +322,16 @@ export function parse3mfBuffer(buffer: ArrayBuffer, fileName: string): ImportedM
   };
 
   const notes: string[] = [];
+  const notesEn: string[] = [];
   const materialSlots: MaterialSlot[] = [];
   const hexToSlotMap = new Map<string, number>();
 
-  const ensureSlot = (hex: string, name?: string, materialType?: string): number => {
+  const ensureSlot = (
+    hex: string,
+    name?: string,
+    materialType?: string,
+    nameEn?: string
+  ): number => {
     const clean = parseColorHex(hex) ?? '#D7282F';
     const existing = hexToSlotMap.get(clean);
     if (existing !== undefined) return existing;
@@ -333,6 +339,7 @@ export function parse3mfBuffer(buffer: ArrayBuffer, fileName: string): ImportedM
     materialSlots.push({
       slotIndex: idx,
       name: name ?? `カラー ${idx + 1}`,
+      nameEn: nameEn ?? `Color ${idx + 1}`,
       colorHex: clean,
       materialType: materialType ?? 'PLA',
     });
@@ -357,6 +364,7 @@ export function parse3mfBuffer(buffer: ArrayBuffer, fileName: string): ImportedM
           materialSlots.push({
             slotIndex: slotIdx,
             name: `フィラメント ${i + 1} (${matType})`,
+            nameEn: `Filament ${i + 1} (${matType})`,
             colorHex: hex,
             materialType: matType,
           });
@@ -366,6 +374,7 @@ export function parse3mfBuffer(buffer: ArrayBuffer, fileName: string): ImportedM
       }
       if (bambuSlotIndices.length > 0) {
         notes.push(`Bambu filament_colour 検出: ${bambuSlotIndices.length}スロット`);
+        notesEn.push(`Detected Bambu filament_colour: ${bambuSlotIndices.length} slots`);
       }
     } catch {
       // Ignore malformed project_settings.config
@@ -412,7 +421,7 @@ export function parse3mfBuffer(buffer: ArrayBuffer, fileName: string): ImportedM
 
   // Ensure at least one default slot exists
   if (materialSlots.length === 0) {
-    ensureSlot('#D7282F', 'デフォルト色', '3MF');
+    ensureSlot('#D7282F', 'デフォルト色', '3MF', 'Default Color');
   }
 
   // 3. Locate main 3dmodel.model file (usually 3D/3dmodel.model)
@@ -454,11 +463,11 @@ export function parse3mfBuffer(buffer: ArrayBuffer, fileName: string): ImportedM
     if (!pid || pindex === undefined || Number.isNaN(pindex)) return null;
     const bm = doc.baseMaterials.get(pid);
     if (bm && bm[pindex]) {
-      return ensureSlot(bm[pindex], `ベース色 ${pindex + 1}`, '3MF');
+      return ensureSlot(bm[pindex], `ベース色 ${pindex + 1}`, '3MF', `Base Color ${pindex + 1}`);
     }
     const cg = doc.colorGroups.get(pid);
     if (cg && cg[pindex]) {
-      return ensureSlot(cg[pindex], `グループ色 ${pindex + 1}`, '3MF');
+      return ensureSlot(cg[pindex], `グループ色 ${pindex + 1}`, '3MF', `Group Color ${pindex + 1}`);
     }
     return null;
   };
@@ -518,7 +527,12 @@ export function parse3mfBuffer(buffer: ArrayBuffer, fileName: string): ImportedM
             const safeSlot =
               sub.slot >= 0 && sub.slot < materialSlots.length
                 ? sub.slot
-                : ensureSlot('#888888', `フィラメント ${sub.slot + 1}`, 'PLA');
+                : ensureSlot(
+                    '#888888',
+                    `フィラメント ${sub.slot + 1}`,
+                    'PLA',
+                    `Filament ${sub.slot + 1}`
+                  );
             outPositions.push(...sub.v0, ...sub.v1, ...sub.v2);
             outSlots.push(safeSlot);
           }
@@ -559,9 +573,13 @@ export function parse3mfBuffer(buffer: ArrayBuffer, fileName: string): ImportedM
   const bounds = normalizeMeshToOriginAndFloor(positions);
 
   notes.unshift(`3MF読込: ${triangleSlotIndices.length.toLocaleString()} 三角形`);
+  notesEn.unshift(`3MF loaded: ${triangleSlotIndices.length.toLocaleString()} triangles`);
   if (paintTriangleCount > 0) {
     notes.push(
       `paint_color ペイント面: ${paintTriangleCount.toLocaleString()} 面 (細分化 +${paintSubdivisionCount.toLocaleString()} 面)`
+    );
+    notesEn.push(
+      `paint_color painted faces: ${paintTriangleCount.toLocaleString()} (subdivided +${paintSubdivisionCount.toLocaleString()} tris)`
     );
   }
 
@@ -573,5 +591,6 @@ export function parse3mfBuffer(buffer: ArrayBuffer, fileName: string): ImportedM
     materialSlots,
     bounds,
     metadataNotes: notes,
+    metadataNotesEn: notesEn,
   };
 }

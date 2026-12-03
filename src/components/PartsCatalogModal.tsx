@@ -9,6 +9,8 @@ import {
   STUD_PITCH_MM,
   TOTAL_BRICK_HEIGHT_MM,
 } from '../core/nanoblock/constants';
+import { useI18n } from '../i18n/I18nContext';
+import { getPartCodeName, getPartDescription } from '../i18n/translations';
 import { PartThumbnail } from './PartThumbnail';
 
 interface PartsCatalogModalProps {
@@ -16,16 +18,9 @@ interface PartsCatalogModalProps {
   onClose: () => void;
 }
 
-const CATEGORY_LABELS: Array<{ key: PartCategory; label: string }> = [
-  { key: 'basic', label: '基本ブロック (Basic)' },
-  { key: 'corner', label: 'コーナー (L字)' },
-  { key: 'round', label: '丸・円柱 (Round)' },
-  { key: 'slope', label: 'スロープ (傾斜)' },
-  { key: 'flat', label: 'フラット (ポッチなし仕上げ)' },
-  { key: 'special', label: '特殊パーツ (ニコイチ)' },
-];
-
 export const PartsCatalogModal: React.FC<PartsCatalogModalProps> = ({ open, onClose }) => {
+  const { locale, t } = useI18n();
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -37,18 +32,32 @@ export const PartsCatalogModal: React.FC<PartsCatalogModalProps> = ({ open, onCl
 
   if (!open) return null;
 
+  const categoryLabels: Array<{ key: PartCategory; label: string }> = [
+    { key: 'basic', label: t.catalog.catBasic },
+    { key: 'corner', label: t.catalog.catCorner },
+    { key: 'round', label: t.catalog.catRound },
+    { key: 'slope', label: t.catalog.catSlope },
+    { key: 'flat', label: t.catalog.catFlat },
+    { key: 'special', label: t.catalog.catSpecial },
+  ];
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div>
-            <h2>カワダ ナノブロック公式規格＆対応パーツ図鑑</h2>
+            <h2>{t.catalog.title}</h2>
             <p className="muted-sm">
-              基本ピッチ {STUD_PITCH_MM}×{STUD_PITCH_MM} mm ／ 本体積み上げ高さ {LAYER_HEIGHT_MM} mm ／
-              ポッチ径 φ{STUD_DIAMETER_MM} mm（ポッチ高さ {STUD_HEIGHT_MM} mm・総高 {TOTAL_BRICK_HEIGHT_MM} mm）
+              {t.catalog.subtitle(
+                STUD_PITCH_MM,
+                LAYER_HEIGHT_MM,
+                STUD_DIAMETER_MM,
+                STUD_HEIGHT_MM,
+                TOTAL_BRICK_HEIGHT_MM
+              )}
             </p>
           </div>
-          <button className="icon-btn" onClick={onClose} title="閉じる">
+          <button className="icon-btn" onClick={onClose} title={t.catalog.closeTitle}>
             <X size={20} />
           </button>
         </div>
@@ -56,16 +65,16 @@ export const PartsCatalogModal: React.FC<PartsCatalogModalProps> = ({ open, onCl
         <div className="modal-body">
           <div className="spec-banner">
             <div>
-              <strong>実寸比率 5 : 4 (4.0mm : 3.2mm)</strong>
-              <span>横幅4.0mmに対して1段の積み上げ高さは3.2mm。本アプリはこの実寸比でボクセル化を行います。</span>
+              <strong>{t.catalog.ratioTitle}</strong>
+              <span>{t.catalog.ratioDesc}</span>
             </div>
             <div>
-              <strong>実物組立ルール</strong>
-              <span>フラット・スロープの傾斜側の上には通常パーツを積めません。構造検証が自動チェックします。</span>
+              <strong>{t.catalog.rulesTitle}</strong>
+              <span>{t.catalog.rulesDesc}</span>
             </div>
           </div>
 
-          {CATEGORY_LABELS.map((cat) => {
+          {categoryLabels.map((cat) => {
             const parts = NANOBLOCK_PARTS.filter((p) => p.category === cat.key);
             return (
               <div key={cat.key} className="catalog-section">
@@ -90,14 +99,21 @@ export const PartsCatalogModal: React.FC<PartsCatalogModalProps> = ({ open, onCl
                       />
                       <div className="catalog-item-info">
                         <div className="catalog-item-title">
-                          <strong>{part.nameJa}</strong>
-                          <span className="pill">{part.codeName}</span>
+                          <strong>{locale === 'en' ? part.nameEn : part.nameJa}</strong>
+                          <span className="pill">{getPartCodeName(part, locale)}</span>
                         </div>
                         <div className="catalog-item-dims">
-                          {part.width}×{part.depth} ポッチ ({part.width * 4}×{part.depth * 4} mm) ・
-                          上面ポッチ {part.hasCenteredHalfStud ? '中央1(0.5ズレ)' : `${part.studCells.length}個`}
+                          {t.catalog.partDims(
+                            part.width,
+                            part.depth,
+                            part.width * 4,
+                            part.depth * 4,
+                            part.hasCenteredHalfStud
+                              ? t.catalog.studHalfCenter
+                              : t.catalog.studCount(part.studCells.length)
+                          )}
                         </div>
-                        <p>{part.descriptionJa}</p>
+                        <p>{getPartDescription(part, locale)}</p>
                       </div>
                     </div>
                   ))}
@@ -107,7 +123,7 @@ export const PartsCatalogModal: React.FC<PartsCatalogModalProps> = ({ open, onCl
           })}
 
           <div className="catalog-section">
-            <h3>カワダ公式カラーパレット ({KAWADA_COLORS.length}色・クリア含む)</h3>
+            <h3>{t.catalog.paletteSectionTitle(KAWADA_COLORS.length)}</h3>
             <div className="palette-catalog-grid">
               {KAWADA_COLORS.map((c) => (
                 <div key={c.id} className="palette-catalog-chip">
@@ -116,7 +132,7 @@ export const PartsCatalogModal: React.FC<PartsCatalogModalProps> = ({ open, onCl
                     style={{ background: c.hex }}
                   />
                   <div>
-                    <div className="chip-ja">{c.nameJa}</div>
+                    <div className="chip-ja">{locale === 'en' ? c.nameEn : c.nameJa}</div>
                     <div className="chip-en">{c.hex}</div>
                   </div>
                 </div>

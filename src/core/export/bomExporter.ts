@@ -7,6 +7,7 @@ import {
 import { getNanoColorById } from '../nanoblock/colors';
 import { LAYER_HEIGHT_MM, STUD_PITCH_MM } from '../nanoblock/constants';
 import { AssemblyStep, BomEntry, PlacedBrick } from '../solver/types';
+import { Locale } from '../../i18n/types';
 import { renderIsometricPartSvg, renderIsometricStepSvg } from './isometricSvg';
 
 export function computeBom(
@@ -21,9 +22,12 @@ export function computeBom(
     map.set(`${bpId}::light_gray`, {
       partId: bpId,
       partNameJa: baseplate === '10x10' ? 'ベースプレート 10×10' : 'ベースプレート 20×20',
+      partNameEn: baseplate === '10x10' ? 'Baseplate 10×10' : 'Baseplate 20×20',
       codeName: baseplate,
+      codeNameEn: baseplate,
       colorId: 'light_gray',
       colorNameJa: col.nameJa,
+      colorNameEn: col.nameEn,
       colorHex: col.hex,
       translucent: false,
       count: 1,
@@ -42,9 +46,12 @@ export function computeBom(
       map.set(key, {
         partId: b.partId,
         partNameJa: part.nameJa,
+        partNameEn: part.nameEn,
         codeName: part.codeName,
+        codeNameEn: part.codeNameEn ?? part.codeName,
         colorId: b.colorId,
         colorNameJa: col.nameJa,
+        colorNameEn: col.nameEn,
         colorHex: col.hex,
         translucent: col.translucent,
         count: 1,
@@ -71,19 +78,22 @@ function triggerDownload(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function exportBomCsv(bom: BomEntry[], modelName: string) {
-  const header = ['パーツID', 'パーツ名', '通称', 'カラー名', 'カラーコード', 'クリア素材', '必要個数'];
+export function exportBomCsv(bom: BomEntry[], modelName: string, locale: Locale = 'ja') {
+  const isEn = locale === 'en';
+  const header = isEn
+    ? ['Part ID', 'Part Name', 'Code', 'Color Name', 'Color Hex', 'Translucent', 'Quantity']
+    : ['パーツID', 'パーツ名', '通称', 'カラー名', 'カラーコード', 'クリア素材', '必要個数'];
   const rows = bom.map((item) => [
     item.partId,
-    `"${item.partNameJa}"`,
-    `"${item.codeName}"`,
-    `"${item.colorNameJa}"`,
+    `"${isEn ? item.partNameEn : item.partNameJa}"`,
+    `"${isEn ? (item.codeNameEn ?? item.codeName) : item.codeName}"`,
+    `"${isEn ? item.colorNameEn : item.colorNameJa}"`,
     item.colorHex,
-    item.translucent ? 'はい' : 'いいえ',
+    item.translucent ? (isEn ? 'Yes' : 'はい') : isEn ? 'No' : 'いいえ',
     String(item.count),
   ]);
   const total = bom.reduce((sum, x) => sum + x.count, 0);
-  rows.push(['TOTAL', '"合計パーツ数"', '', '', '', '', String(total)]);
+  rows.push(['TOTAL', isEn ? '"Total Parts"' : '"合計パーツ数"', '', '', '', '', String(total)]);
 
   const csvContent = '\uFEFF' + [header.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -104,8 +114,10 @@ export function generateHtmlInstructionsDocument(
   bricks: PlacedBrick[],
   steps: AssemblyStep[],
   bom: BomEntry[],
-  baseplate: BaseplateOption
+  baseplate: BaseplateOption,
+  locale: Locale = 'ja'
 ): string {
+  const isEn = locale === 'en';
   let minX = Infinity, maxX = -Infinity, maxY = 0, minZ = Infinity, maxZ = -Infinity;
   for (const b of bricks) {
     for (const c of getBrickOccupiedCells(b)) {
@@ -129,16 +141,19 @@ export function generateHtmlInstructionsDocument(
   const totalCount = bom.reduce((s, e) => s + e.count, 0);
 
   const bomRowsHtml = bom
-    .map(
-      (item) => `
+    .map((item) => {
+      const partLabel = isEn ? item.partNameEn : item.partNameJa;
+      const codeLabel = isEn ? (item.codeNameEn ?? item.codeName) : item.codeName;
+      const colorLabel = isEn ? item.colorNameEn : item.colorNameJa;
+      return `
       <tr>
         <td>${renderIsometricPartSvg(item.partId, item.colorHex, item.translucent, 38)}</td>
-        <td><strong>${escapeHtml(item.partNameJa)}</strong> <span class="badge">${escapeHtml(item.codeName)}</span></td>
-        <td><span class="swatch" style="background:${item.colorHex}"></span>${escapeHtml(item.colorNameJa)}</td>
+        <td><strong>${escapeHtml(partLabel)}</strong> <span class="badge">${escapeHtml(codeLabel)}</span></td>
+        <td><span class="swatch" style="background:${item.colorHex}"></span>${escapeHtml(colorLabel)}</td>
         <td style="text-align:right;font-weight:700;">× ${item.count}</td>
         <td style="text-align:center;"><input type="checkbox" /></td>
-      </tr>`
-    )
+      </tr>`;
+    })
     .join('');
 
   // Track placed bricks across steps and render 3D oblique (isometric) SVG per step
@@ -153,11 +168,18 @@ export function generateHtmlInstructionsDocument(
           const col = getNanoColorById(ps.colorId);
           const partName =
             ps.partId === 'bp10x10'
-              ? 'ベースプレート 10×10'
+              ? isEn
+                ? 'Baseplate 10×10'
+                : 'ベースプレート 10×10'
               : ps.partId === 'bp20x20'
-              ? 'ベースプレート 20×20'
+              ? isEn
+                ? 'Baseplate 20×20'
+                : 'ベースプレート 20×20'
+              : isEn
+              ? getPartById(ps.partId).nameEn
               : getPartById(ps.partId).nameJa;
-          return `<div class="step-part">${renderIsometricPartSvg(ps.partId, col.hex, col.translucent, 34)}<span>${escapeHtml(partName)} (${escapeHtml(col.nameJa)})</span><strong>×${ps.count}</strong></div>`;
+          const colorName = isEn ? col.nameEn : col.nameJa;
+          return `<div class="step-part">${renderIsometricPartSvg(ps.partId, col.hex, col.translucent, 34)}<span>${escapeHtml(partName)} (${escapeHtml(colorName)})</span><strong>×${ps.count}</strong></div>`;
         })
         .join('');
 
@@ -176,16 +198,30 @@ export function generateHtmlInstructionsDocument(
 
       const viewBadge =
         isoResult.viewAngleDeg !== 0
-          ? `<span class="view-badge rotated">視点切替 ${isoResult.viewAngleDeg}°</span>`
-          : `<span class="view-badge">斜視図</span>`;
+          ? `<span class="view-badge rotated">${
+              isEn ? `Rotated View ${isoResult.viewAngleDeg}°` : `視点切替 ${isoResult.viewAngleDeg}°`
+            }</span>`
+          : `<span class="view-badge">${isEn ? 'Isometric View' : '斜視図'}</span>`;
+
+      const layerLabel = step.isBaseplate
+        ? isEn
+          ? 'Baseplate'
+          : '土台準備'
+        : isEn
+        ? `Layer ${step.layerY + 1}`
+        : `第 ${step.layerY + 1} 段`;
+
+      const cumLabel = isEn
+        ? `Total ${step.cumulativeBricks} pcs`
+        : `累計 ${step.cumulativeBricks} 個`;
 
       return `
       <div class="step-card">
         <div class="step-head">
           <span class="step-num">STEP ${step.stepNumber} / ${steps.length}</span>
-          <span class="step-layer">${step.isBaseplate ? '土台準備' : `第 ${step.layerY + 1} 段`}</span>
+          <span class="step-layer">${layerLabel}</span>
           ${viewBadge}
-          <span class="step-cum">累計 ${step.cumulativeBricks} 個</span>
+          <span class="step-cum">${cumLabel}</span>
         </div>
         <div class="step-body">
           <div class="step-parts">${partsHtml}</div>
@@ -196,10 +232,12 @@ export function generateHtmlInstructionsDocument(
     .join('');
 
   return `<!doctype html>
-<html lang="ja">
+<html lang="${locale}">
 <head>
 <meta charset="utf-8" />
-<title>${escapeHtml(modelName)} — NanoBlockConverter 組立説明書</title>
+<title>${escapeHtml(modelName)} — ${
+    isEn ? 'NanoBlockConverter Assembly Instructions' : 'NanoBlockConverter 組立説明書'
+  }</title>
 <style>
   body { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic UI", sans-serif; margin: 0; padding: 24px; background: #f8fafc; color: #0f172a; }
   .wrap { max-width: 1200px; margin: 0 auto; }
@@ -236,23 +274,39 @@ export function generateHtmlInstructionsDocument(
 <body>
 <div class="wrap">
   <header>
-    <h1>${escapeHtml(modelName)} — ナノブロック組立説明書</h1>
+    <h1>${escapeHtml(modelName)} — ${
+    isEn ? 'NanoBlock Assembly Instructions' : 'ナノブロック組立説明書'
+  }</h1>
     <div class="meta">
-      <span>完成サイズ: ${studW}×${studD}ポッチ / ${layerCount}段 (${physW} × ${physD} × ${physH} mm)</span>
-      <span>合計パーツ数: ${totalCount} 個</span>
-      <span>組立ステップ数: ${steps.length}</span>
+      <span>${
+        isEn
+          ? `Finished Size: ${studW}×${studD} studs / ${layerCount} layers (${physW} × ${physD} × ${physH} mm)`
+          : `完成サイズ: ${studW}×${studD}ポッチ / ${layerCount}段 (${physW} × ${physD} × ${physH} mm)`
+      }</span>
+      <span>${isEn ? `Total Parts: ${totalCount} pcs` : `合計パーツ数: ${totalCount} 個`}</span>
+      <span>${isEn ? `Assembly Steps: ${steps.length}` : `組立ステップ数: ${steps.length}`}</span>
     </div>
   </header>
 
-  <h2>必要パーツ一覧 (BOM / Kawada 規格)</h2>
+  <h2>${
+    isEn ? 'Parts List (BOM / Kawada Spec)' : '必要パーツ一覧 (BOM / Kawada 規格)'
+  }</h2>
   <table>
     <thead>
-      <tr><th>形状</th><th>パーツ名</th><th>カラー</th><th style="text-align:right">数量</th><th style="text-align:center">確認</th></tr>
+      <tr><th>${isEn ? 'Shape' : '形状'}</th><th>${isEn ? 'Part Name' : 'パーツ名'}</th><th>${
+    isEn ? 'Color' : 'カラー'
+  }</th><th style="text-align:right">${isEn ? 'Qty' : '数量'}</th><th style="text-align:center">${
+    isEn ? 'Check' : '確認'
+  }</th></tr>
     </thead>
     <tbody>${bomRowsHtml}</tbody>
   </table>
 
-  <h2>ステップ別 組立ガイド（斜視図・赤枠＆矢印＝このステップで配置するパーツ）</h2>
+  <h2>${
+    isEn
+      ? 'Step-by-Step Assembly Guide (Isometric View · Red Highlight & Arrow = Parts Placed in Step)'
+      : 'ステップ別 組立ガイド（斜視図・赤枠＆矢印＝このステップで配置するパーツ）'
+  }</h2>
   <div class="steps-grid">${stepsHtml}</div>
 </div>
 </body>
@@ -264,9 +318,10 @@ export function exportHtmlInstructions(
   bricks: PlacedBrick[],
   steps: AssemblyStep[],
   bom: BomEntry[],
-  baseplate: BaseplateOption
+  baseplate: BaseplateOption,
+  locale: Locale = 'ja'
 ) {
-  const html = generateHtmlInstructionsDocument(modelName, bricks, steps, bom, baseplate);
+  const html = generateHtmlInstructionsDocument(modelName, bricks, steps, bom, baseplate, locale);
   const blob = new Blob([html], { type: 'text/html;charset=utf-8;' });
   const safeName = modelName.replace(/[^\w\u3000-\u9FFF-]+/g, '_');
   triggerDownload(blob, `${safeName}_instructions.html`);
@@ -291,10 +346,14 @@ export function exportProjectJson(modelName: string, bricks: PlacedBrick[], base
   triggerDownload(blob, `${safeName}_nanoblock_project.json`);
 }
 
-export function parseProjectJson(text: string): ProjectSaveData {
+export function parseProjectJson(text: string, locale: Locale = 'ja'): ProjectSaveData {
   const obj = JSON.parse(text);
   if (!obj || !Array.isArray(obj.bricks)) {
-    throw new Error('有効な NanoBlockConverter プロジェクトJSONではありません。');
+    throw new Error(
+      locale === 'en'
+        ? 'Not a valid NanoBlockConverter project JSON file.'
+        : '有効な NanoBlockConverter プロジェクトJSONではありません。'
+    );
   }
   const bricks: PlacedBrick[] = obj.bricks.map((b: Partial<PlacedBrick>, i: number) => ({
     id: String(b.id ?? `imp_${i}`),

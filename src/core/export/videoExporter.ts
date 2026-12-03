@@ -2,6 +2,7 @@ import { getPartById } from '../nanoblock/catalog';
 import { getNanoColorById } from '../nanoblock/colors';
 import { drawPartBadge } from '../render/brickGeometries';
 import { AssemblyStep } from '../solver/types';
+import { Locale } from '../../i18n/types';
 
 export interface VideoRenderFrameArgs {
   stepIndex: number; // -1 for intro, steps.length for outro showcase
@@ -22,6 +23,7 @@ export interface VideoExportOptions {
   renderViewportFrame: (args: VideoRenderFrameArgs) => HTMLCanvasElement | null;
   onProgress: (progress: number, statusText: string) => void;
   abortSignal?: AbortSignal;
+  locale?: Locale;
 }
 
 function chooseSupportedMimeType(): { mimeType: string; ext: string } {
@@ -66,8 +68,13 @@ function drawRoundedRect(
  * per-step visual part badges, progress bar, and 360-degree completed showcase.
  */
 export async function exportAssemblyVideo(opts: VideoExportOptions): Promise<string> {
+  const isEn = opts.locale === 'en';
   if (typeof MediaRecorder === 'undefined') {
-    throw new Error('お使いのブラウザは MediaRecorder 動画出力に対応していません。');
+    throw new Error(
+      isEn
+        ? 'Your browser does not support MediaRecorder video export.'
+        : 'お使いのブラウザは MediaRecorder 動画出力に対応していません。'
+    );
   }
 
   const { mimeType, ext } = chooseSupportedMimeType();
@@ -75,7 +82,11 @@ export async function exportAssemblyVideo(opts: VideoExportOptions): Promise<str
   compCanvas.width = opts.width;
   compCanvas.height = opts.height;
   const ctx = compCanvas.getContext('2d');
-  if (!ctx) throw new Error('2Dキャンバスの初期化に失敗しました。');
+  if (!ctx) {
+    throw new Error(
+      isEn ? 'Failed to initialize 2D canvas.' : '2Dキャンバスの初期化に失敗しました。'
+    );
+  }
 
   const stream = compCanvas.captureStream(opts.fps);
   const recorder = new MediaRecorder(stream, {
@@ -93,7 +104,11 @@ export async function exportAssemblyVideo(opts: VideoExportOptions): Promise<str
       resolve(new Blob(chunks, { type: mimeType }));
     };
     recorder.onerror = () => {
-      reject(new Error('動画エンコード中にエラーが発生しました。'));
+      reject(
+        new Error(
+          isEn ? 'An error occurred while encoding video.' : '動画エンコード中にエラーが発生しました。'
+        )
+      );
     };
   });
 
@@ -150,14 +165,33 @@ export async function exportAssemblyVideo(opts: VideoExportOptions): Promise<str
     ctx.fillStyle = '#60a5fa';
     ctx.font = `700 ${Math.round(W * 0.016)}px "Segoe UI", "Hiragino Sans", sans-serif`;
     if (phase === 'intro') {
-      ctx.fillText(`全 ${opts.totalBricks} パーツ / ${opts.steps.length} ステップ`, W - 44, 57);
+      ctx.fillText(
+        isEn
+          ? `${opts.totalBricks} Parts / ${opts.steps.length} Steps`
+          : `全 ${opts.totalBricks} パーツ / ${opts.steps.length} ステップ`,
+        W - 44,
+        57
+      );
     } else if (phase === 'outro') {
       ctx.fillStyle = '#34d399';
-      ctx.fillText(`完成！ (全 ${opts.totalBricks} パーツ)`, W - 44, 57);
-    } else if (step) {
-      const layerLabel = step.isBaseplate ? '土台準備' : `第 ${step.layerY + 1} 段`;
       ctx.fillText(
-        `STEP ${step.stepNumber} / ${opts.steps.length}   |   ${layerLabel}   |   累計 ${step.cumulativeBricks} / ${opts.totalBricks} 個`,
+        isEn ? `Complete! (${opts.totalBricks} Parts)` : `完成！ (全 ${opts.totalBricks} パーツ)`,
+        W - 44,
+        57
+      );
+    } else if (step) {
+      const layerLabel = step.isBaseplate
+        ? isEn
+          ? 'Baseplate'
+          : '土台準備'
+        : isEn
+        ? `Layer ${step.layerY + 1}`
+        : `第 ${step.layerY + 1} 段`;
+      const cumText = isEn
+        ? `Total ${step.cumulativeBricks} / ${opts.totalBricks} pcs`
+        : `累計 ${step.cumulativeBricks} / ${opts.totalBricks} 個`;
+      ctx.fillText(
+        `STEP ${step.stepNumber} / ${opts.steps.length}   |   ${layerLabel}   |   ${cumText}`,
         W - 44,
         57
       );
@@ -180,7 +214,13 @@ export async function exportAssemblyVideo(opts: VideoExportOptions): Promise<str
       ctx.fillText(opts.modelName, W * 0.5, H * 0.49);
       ctx.fillStyle = '#93c5fd';
       ctx.font = `600 ${Math.round(W * 0.015)}px "Segoe UI", "Hiragino Sans", sans-serif`;
-      ctx.fillText(`ナノブロック組立アニメーション開始 (${opts.totalBricks}パーツ)`, W * 0.5, H * 0.55);
+      ctx.fillText(
+        isEn
+          ? `Starting NanoBlock Assembly (${opts.totalBricks} parts)`
+          : `ナノブロック組立アニメーション開始 (${opts.totalBricks}パーツ)`,
+        W * 0.5,
+        H * 0.55
+      );
       ctx.restore();
     }
 
@@ -202,16 +242,26 @@ export async function exportAssemblyVideo(opts: VideoExportOptions): Promise<str
 
       ctx.fillStyle = '#93c5fd';
       ctx.font = `700 ${Math.round(W * 0.012)}px "Segoe UI", "Hiragino Sans", sans-serif`;
-      ctx.fillText('このステップで使うパーツ', cardX + 16, cardY + 26);
+      ctx.fillText(
+        isEn ? 'Parts Used in This Step' : 'このステップで使うパーツ',
+        cardX + 16,
+        cardY + 26
+      );
 
       items.forEach((item, idx) => {
         const iy = cardY + 38 + idx * 46;
         const col = getNanoColorById(item.colorId);
         const partName =
           item.partId === 'bp10x10'
-            ? 'ベースプレート 10×10'
+            ? isEn
+              ? 'Baseplate 10×10'
+              : 'ベースプレート 10×10'
             : item.partId === 'bp20x20'
-            ? 'ベースプレート 20×20'
+            ? isEn
+              ? 'Baseplate 20×20'
+              : 'ベースプレート 20×20'
+            : isEn
+            ? getPartById(item.partId).nameEn
             : getPartById(item.partId).nameJa;
 
         drawPartBadge(ctx, item.partId, col.hex, col.translucent, cardX + 12, iy, 40);
@@ -222,7 +272,7 @@ export async function exportAssemblyVideo(opts: VideoExportOptions): Promise<str
 
         ctx.fillStyle = '#94a3b8';
         ctx.font = `500 ${Math.round(W * 0.01)}px "Segoe UI", "Hiragino Sans", sans-serif`;
-        ctx.fillText(col.nameJa, cardX + 60, iy + 35);
+        ctx.fillText(isEn ? col.nameEn : col.nameJa, cardX + 60, iy + 35);
 
         ctx.textAlign = 'right';
         ctx.fillStyle = '#fbbf24';
@@ -246,10 +296,14 @@ export async function exportAssemblyVideo(opts: VideoExportOptions): Promise<str
     ctx.fillRect(24, H - 18, (W - 48) * ratio, 8);
   };
 
+  const cancelMsg = isEn
+    ? 'Video export was cancelled.'
+    : '動画書き出しがキャンセルされました。';
+
   try {
     // 1. Intro frames
     for (let f = 0; f < introFrames; f++) {
-      if (opts.abortSignal?.aborted) throw new Error('動画書き出しがキャンセルされました。');
+      if (opts.abortSignal?.aborted) throw new Error(cancelMsg);
       const src = opts.renderViewportFrame({
         stepIndex: -1,
         dropProgress: 1,
@@ -258,14 +312,17 @@ export async function exportAssemblyVideo(opts: VideoExportOptions): Promise<str
       });
       if (src) drawHudAndComposite(src, -1, 'intro');
       frameCursor++;
-      opts.onProgress(frameCursor / totalFrames, 'タイトルフレーム描画中...');
+      opts.onProgress(
+        frameCursor / totalFrames,
+        isEn ? 'Rendering title frame...' : 'タイトルフレーム描画中...'
+      );
       await nextFrameTick(frameDelayMs);
     }
 
     // 2. Step-by-step build frames
     for (let s = 0; s < opts.steps.length; s++) {
       for (let f = 0; f < opts.framesPerStep; f++) {
-        if (opts.abortSignal?.aborted) throw new Error('動画書き出しがキャンセルされました。');
+        if (opts.abortSignal?.aborted) throw new Error(cancelMsg);
         const t = opts.framesPerStep <= 1 ? 1 : f / (opts.framesPerStep - 1);
         // Smooth ease-out cubic drop
         const eased = 1 - Math.pow(1 - Math.min(1, t * 1.15), 3);
@@ -283,7 +340,9 @@ export async function exportAssemblyVideo(opts: VideoExportOptions): Promise<str
         if (f === 0 || f === opts.framesPerStep - 1) {
           opts.onProgress(
             frameCursor / totalFrames,
-            `STEP ${s + 1} / ${opts.steps.length} を録画中...`
+            isEn
+              ? `Recording STEP ${s + 1} / ${opts.steps.length}...`
+              : `STEP ${s + 1} / ${opts.steps.length} を録画中...`
           );
         }
         await nextFrameTick(frameDelayMs);
@@ -295,7 +354,7 @@ export async function exportAssemblyVideo(opts: VideoExportOptions): Promise<str
       ? (frameCursor / Math.max(1, totalFrames)) * Math.PI * 1.2
       : 0;
     for (let f = 0; f < outroFrames; f++) {
-      if (opts.abortSignal?.aborted) throw new Error('動画書き出しがキャンセルされました。');
+      if (opts.abortSignal?.aborted) throw new Error(cancelMsg);
       const spin = (f / Math.max(1, outroFrames - 1)) * Math.PI * 2;
       const src = opts.renderViewportFrame({
         stepIndex: opts.steps.length,
@@ -305,7 +364,12 @@ export async function exportAssemblyVideo(opts: VideoExportOptions): Promise<str
       });
       if (src) drawHudAndComposite(src, opts.steps.length - 1, 'outro');
       frameCursor++;
-      opts.onProgress(frameCursor / totalFrames, '完成モデル360°プレビュー録画中...');
+      opts.onProgress(
+        frameCursor / totalFrames,
+        isEn
+          ? 'Recording 360° finished preview...'
+          : '完成モデル360°プレビュー録画中...'
+      );
       await nextFrameTick(frameDelayMs);
     }
   } finally {

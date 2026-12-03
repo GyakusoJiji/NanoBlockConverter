@@ -12,9 +12,10 @@ import {
   SkipForward,
   Square,
 } from 'lucide-react';
-import { getPartById } from '../core/nanoblock/catalog';
 import { getNanoColorById } from '../core/nanoblock/colors';
 import { AssemblyGroupingMode, AssemblyStep } from '../core/solver/types';
+import { useI18n } from '../i18n/I18nContext';
+import { getPartName } from '../i18n/translations';
 import { PartThumbnail } from './PartThumbnail';
 
 interface AssemblyPanelProps {
@@ -74,6 +75,7 @@ export const AssemblyPanel: React.FC<AssemblyPanelProps> = ({
   onExportHtml,
   onExportCsv,
 }) => {
+  const { locale, t } = useI18n();
   const maxIdx = Math.max(0, steps.length - 1);
   const clampedIdx = Math.min(currentStepIndex, maxIdx);
   const currentStep = steps[clampedIdx] ?? null;
@@ -81,12 +83,12 @@ export const AssemblyPanel: React.FC<AssemblyPanelProps> = ({
   return (
     <div className="panel-scroll">
       <div className="panel-section">
-        <h3>ステップ粒度</h3>
+        <h3>{t.assembly.granularityTitle}</h3>
         <div className="segmented-3">
           {([
-            ['smart', 'スマート手順'],
-            ['brick', '1パーツずつ'],
-            ['layer', '1段ごと'],
+            ['smart', t.assembly.modeSmart],
+            ['brick', t.assembly.modeBrick],
+            ['layer', t.assembly.modeLayer],
           ] as Array<[AssemblyGroupingMode, string]>).map(([mode, label]) => (
             <button
               key={mode}
@@ -102,9 +104,9 @@ export const AssemblyPanel: React.FC<AssemblyPanelProps> = ({
       {/* Transport Controls */}
       <div className="panel-section">
         <div className="section-header">
-          <h3>組立アニメーション再生</h3>
+          <h3>{t.assembly.playbackTitle}</h3>
           <span className="value-badge">
-            {steps.length > 0 ? `STEP ${clampedIdx + 1} / ${steps.length}` : '0 / 0'}
+            {steps.length > 0 ? t.assembly.stepBadge(clampedIdx + 1, steps.length) : '0 / 0'}
           </span>
         </div>
 
@@ -113,7 +115,7 @@ export const AssemblyPanel: React.FC<AssemblyPanelProps> = ({
             className="btn-icon"
             onClick={() => onChangeStepIndex(0)}
             disabled={steps.length === 0 || isExportingVideo}
-            title="最初のステップへ"
+            title={t.assembly.firstStepTitle}
           >
             <SkipBack size={16} />
           </button>
@@ -121,7 +123,7 @@ export const AssemblyPanel: React.FC<AssemblyPanelProps> = ({
             className="btn-icon"
             onClick={() => onChangeStepIndex(Math.max(0, clampedIdx - 1))}
             disabled={clampedIdx <= 0 || isExportingVideo}
-            title="1つ前のステップ"
+            title={t.assembly.prevStepTitle}
           >
             <ChevronLeft size={18} />
           </button>
@@ -129,16 +131,16 @@ export const AssemblyPanel: React.FC<AssemblyPanelProps> = ({
             className="btn btn-primary play-main-btn"
             onClick={onTogglePlay}
             disabled={steps.length === 0 || isExportingVideo}
-            title="再生 / 一時停止 (Space)"
+            title={t.assembly.playPauseTitle}
           >
             {isPlaying ? <Pause size={16} /> : <Play size={16} />}
-            <span>{isPlaying ? '一時停止' : '再生'}</span>
+            <span>{isPlaying ? t.assembly.pause : t.assembly.play}</span>
           </button>
           <button
             className="btn-icon"
             onClick={() => onChangeStepIndex(Math.min(maxIdx, clampedIdx + 1))}
             disabled={clampedIdx >= maxIdx || isExportingVideo}
-            title="次のステップ"
+            title={t.assembly.nextStepTitle}
           >
             <ChevronRight size={18} />
           </button>
@@ -146,7 +148,7 @@ export const AssemblyPanel: React.FC<AssemblyPanelProps> = ({
             className="btn-icon"
             onClick={() => onChangeStepIndex(maxIdx)}
             disabled={steps.length === 0 || isExportingVideo}
-            title="完成までスキップ"
+            title={t.assembly.lastStepTitle}
           >
             <SkipForward size={16} />
           </button>
@@ -162,7 +164,7 @@ export const AssemblyPanel: React.FC<AssemblyPanelProps> = ({
         />
 
         <div className="field-label">
-          <span>再生速度</span>
+          <span>{t.assembly.playbackSpeed}</span>
           <div className="segmented-4">
             {[0.5, 1, 2, 3].map((spd) => (
               <button
@@ -178,11 +180,11 @@ export const AssemblyPanel: React.FC<AssemblyPanelProps> = ({
 
         <label className="checkbox-row">
           <input type="checkbox" checked={showGhost} onChange={onToggleShowGhost} />
-          <span>未配置パーツの完成ゴーストを表示</span>
+          <span>{t.assembly.showGhost}</span>
         </label>
         {showGhost && (
           <label className="mini-slider">
-            <span>ゴースト透明度 ({Math.round((1 - ghostOpacity) * 100)}%)</span>
+            <span>{t.assembly.ghostOpacity(Math.round((1 - ghostOpacity) * 100))}</span>
             <input
               type="range"
               min={80}
@@ -195,11 +197,11 @@ export const AssemblyPanel: React.FC<AssemblyPanelProps> = ({
         )}
         <label className="checkbox-row">
           <input type="checkbox" checked={dimPrevious} onChange={onToggleDimPrevious} />
-          <span>既設パーツを控えめ表示（新規パーツを強調）</span>
+          <span>{t.assembly.dimPrevious}</span>
         </label>
         <label className="checkbox-row">
           <input type="checkbox" checked={turntableActive} onChange={onToggleTurntable} />
-          <span>ターンテーブル自動回転</span>
+          <span>{t.assembly.turntable}</span>
         </label>
       </div>
 
@@ -207,20 +209,17 @@ export const AssemblyPanel: React.FC<AssemblyPanelProps> = ({
       {currentStep && (
         <div className="panel-section">
           <div className="section-header">
-            <h3>このステップの必要パーツ</h3>
+            <h3>{t.assembly.stepPartsTitle}</h3>
             <span className="pill">
-              {currentStep.isBaseplate ? '土台準備' : `第 ${currentStep.layerY + 1} 段`}
+              {currentStep.isBaseplate
+                ? t.assembly.baseplatePill
+                : t.assembly.layerPill(currentStep.layerY + 1)}
             </span>
           </div>
           <div className="step-parts-list">
             {currentStep.partsSummary.map((ps, idx) => {
               const col = getNanoColorById(ps.colorId);
-              const partName =
-                ps.partId === 'bp10x10'
-                  ? 'ベースプレート 10×10'
-                  : ps.partId === 'bp20x20'
-                  ? 'ベースプレート 20×20'
-                  : getPartById(ps.partId).nameJa;
+              const partName = getPartName(ps.partId, locale);
               return (
                 <div key={idx} className="step-part-item">
                   <PartThumbnail
@@ -231,7 +230,7 @@ export const AssemblyPanel: React.FC<AssemblyPanelProps> = ({
                   />
                   <div className="step-part-text">
                     <strong>{partName}</strong>
-                    <span>{col.nameJa}</span>
+                    <span>{locale === 'en' ? col.nameEn : col.nameJa}</span>
                   </div>
                   <div className="step-part-qty">×{ps.count}</div>
                 </div>
@@ -244,25 +243,25 @@ export const AssemblyPanel: React.FC<AssemblyPanelProps> = ({
       {/* Video & Instructions Export */}
       <div className="panel-section">
         <h3>
-          <Film size={14} /> 組立アニメーション動画・説明書出力
+          <Film size={14} /> {t.assembly.exportTitle}
         </h3>
 
         <div className="field-label">
-          <span>動画解像度</span>
+          <span>{t.assembly.videoResolution}</span>
           <div className="segmented-2">
             <button
               className={videoResolution === '720p' ? 'active' : ''}
               onClick={() => onChangeVideoResolution('720p')}
               disabled={isExportingVideo}
             >
-              HD 1280×720
+              {t.assembly.res720p}
             </button>
             <button
               className={videoResolution === '1080p' ? 'active' : ''}
               onClick={() => onChangeVideoResolution('1080p')}
               disabled={isExportingVideo}
             >
-              Full HD 1920×1080
+              {t.assembly.res1080p}
             </button>
           </div>
         </div>
@@ -280,7 +279,7 @@ export const AssemblyPanel: React.FC<AssemblyPanelProps> = ({
               />
             </div>
             <button className="btn btn-danger btn-full" onClick={onCancelVideo}>
-              <Square size={14} /> 書き出しを中止
+              <Square size={14} /> {t.assembly.cancelExport}
             </button>
           </div>
         ) : (
@@ -290,7 +289,7 @@ export const AssemblyPanel: React.FC<AssemblyPanelProps> = ({
             disabled={steps.length === 0}
           >
             <Download size={15} />
-            <span>組立アニメーション動画を出力 (MP4/WebM)</span>
+            <span>{t.assembly.exportVideoBtn}</span>
           </button>
         )}
 
@@ -301,7 +300,7 @@ export const AssemblyPanel: React.FC<AssemblyPanelProps> = ({
             disabled={steps.length === 0}
           >
             <FileText size={15} />
-            <span>HTML 組立説明書を保存</span>
+            <span>{t.assembly.exportHtmlBtn}</span>
           </button>
           <button
             className="btn btn-outline btn-full"
@@ -309,7 +308,7 @@ export const AssemblyPanel: React.FC<AssemblyPanelProps> = ({
             disabled={steps.length === 0}
           >
             <FileSpreadsheet size={15} />
-            <span>必要パーツ一覧 CSV (BOM) 出力</span>
+            <span>{t.assembly.exportCsvBtn}</span>
           </button>
         </div>
       </div>

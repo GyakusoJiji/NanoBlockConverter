@@ -10,6 +10,7 @@ import {
 import { ImportedMeshData, ModelEditState } from '../core/importers/types';
 import { TransformedMesh } from '../core/mesh/meshTransform';
 import { LAYER_HEIGHT_MM, STUD_PITCH_MM } from '../core/nanoblock/constants';
+import { useI18n } from '../i18n/I18nContext';
 
 interface ModelEditorPanelProps {
   mesh: ImportedMeshData;
@@ -32,6 +33,7 @@ export const ModelEditorPanel: React.FC<ModelEditorPanelProps> = ({
   onToggleWireframe,
   onGoToConvert,
 }) => {
+  const { locale, t } = useI18n();
   const estStudX = transformedMesh
     ? Math.max(1, Math.round(transformedMesh.bounds.size[0] / STUD_PITCH_MM))
     : 1;
@@ -49,38 +51,38 @@ export const ModelEditorPanel: React.FC<ModelEditorPanelProps> = ({
     }));
   };
 
+  const notes = locale === 'en' ? (mesh.metadataNotesEn ?? mesh.metadataNotes) : mesh.metadataNotes;
+
   return (
     <div className="panel-scroll">
       <div className="panel-section">
         <div className="section-header">
-          <h3>読み込んだモデル情報</h3>
-          <button className="btn-xs" onClick={onResetEditState} title="モデル編集をリセット">
-            <RotateCcw size={12} /> リセット
+          <h3>{t.modelEditor.infoTitle}</h3>
+          <button className="btn-xs" onClick={onResetEditState} title={t.modelEditor.resetTitle}>
+            <RotateCcw size={12} /> {t.modelEditor.resetBtn}
           </button>
         </div>
         <div className="info-box">
           <div className="info-row">
-            <span>形式 / 三角形数</span>
+            <span>{t.modelEditor.formatTriCount}</span>
             <strong>
               {mesh.sourceFormat.toUpperCase()} /{' '}
               {(transformedMesh?.triangleCount ?? mesh.triangleSlotIndices.length).toLocaleString()}
             </strong>
           </div>
           <div className="info-row">
-            <span>想定ブロック規模</span>
-            <strong>
-              {estStudX}×{estStudZ}ポッチ・{estLayerY}段
-            </strong>
+            <span>{t.modelEditor.estDimensions}</span>
+            <strong>{t.modelEditor.estDimensionsValue(estStudX, estStudZ, estLayerY)}</strong>
           </div>
           <div className="info-row">
-            <span>仕上がり実寸 (mm)</span>
+            <span>{t.modelEditor.finalSizeMm}</span>
             <strong>
               {transformedMesh
                 ? `${transformedMesh.bounds.size[0].toFixed(0)} × ${transformedMesh.bounds.size[2].toFixed(0)} × ${transformedMesh.bounds.size[1].toFixed(0)}`
                 : '-'}
             </strong>
           </div>
-          {mesh.metadataNotes.map((n, idx) => (
+          {notes.map((n, idx) => (
             <div key={idx} className="meta-note">
               {n}
             </div>
@@ -90,7 +92,7 @@ export const ModelEditorPanel: React.FC<ModelEditorPanelProps> = ({
 
       {/* Material / Filament Colors */}
       <div className="panel-section">
-        <h3>カラー / フィラメント割り当て</h3>
+        <h3>{t.modelEditor.colorAssignmentTitle}</h3>
         <div className="slot-color-list">
           {mesh.materialSlots.map((slot) => {
             const currentHex =
@@ -98,6 +100,7 @@ export const ModelEditorPanel: React.FC<ModelEditorPanelProps> = ({
               (mesh.sourceFormat === 'stl' && mesh.materialSlots.length === 1 && slot.slotIndex === 0
                 ? editState.defaultColorHex
                 : slot.colorHex);
+            const slotDisplayName = locale === 'en' ? (slot.nameEn ?? slot.name) : slot.name;
             return (
               <label key={slot.slotIndex} className="slot-color-row">
                 <input
@@ -116,7 +119,7 @@ export const ModelEditorPanel: React.FC<ModelEditorPanelProps> = ({
                     }));
                   }}
                 />
-                <span className="slot-name">{slot.name}</span>
+                <span className="slot-name">{slotDisplayName}</span>
                 <span className="slot-hex">{currentHex}</span>
               </label>
             );
@@ -128,13 +131,13 @@ export const ModelEditorPanel: React.FC<ModelEditorPanelProps> = ({
       <div className="panel-section">
         <div className="section-header">
           <h3>
-            <Sliders size={14} /> サイズ・縮小変更
+            <Sliders size={14} /> {t.modelEditor.sizeScalingTitle}
           </h3>
-          <span className="value-badge">{editState.targetStuds} ポッチ</span>
+          <span className="value-badge">{t.modelEditor.studsUnit(editState.targetStuds)}</span>
         </div>
 
         <label className="field-label">
-          <span>最大長（ポッチ数）</span>
+          <span>{t.modelEditor.maxLengthStuds}</span>
           <input
             type="range"
             min={8}
@@ -148,7 +151,7 @@ export const ModelEditorPanel: React.FC<ModelEditorPanelProps> = ({
         </label>
 
         <label className="field-label">
-          <span>全体縮小・拡大倍率 ({editState.scalePercent}%)</span>
+          <span>{t.modelEditor.overallScale(editState.scalePercent)}</span>
           <input
             type="range"
             min={25}
@@ -165,7 +168,8 @@ export const ModelEditorPanel: React.FC<ModelEditorPanelProps> = ({
           {(['scaleX', 'scaleY', 'scaleZ'] as const).map((k, i) => (
             <label key={k} className="mini-slider">
               <span>
-                {['幅 X', '高 Y', '奥 Z'][i]}: {editState[k].toFixed(2)}×
+                {[t.modelEditor.axisWidthX, t.modelEditor.axisHeightY, t.modelEditor.axisDepthZ][i]}:{' '}
+                {editState[k].toFixed(2)}×
               </span>
               <input
                 type="range"
@@ -184,12 +188,12 @@ export const ModelEditorPanel: React.FC<ModelEditorPanelProps> = ({
 
       {/* Orientation & Mirror */}
       <div className="panel-section">
-        <h3>向き・回転・反転</h3>
+        <h3>{t.modelEditor.orientationTitle}</h3>
         <div className="rotate-grid">
           {([
-            ['rotX', 'X軸'],
-            ['rotY', 'Y軸'],
-            ['rotZ', 'Z軸'],
+            ['rotX', t.modelEditor.axisX],
+            ['rotY', t.modelEditor.axisY],
+            ['rotZ', t.modelEditor.axisZ],
           ] as const).map(([key, label]) => (
             <div key={key} className="rotate-row">
               <span>{label} ({editState[key]}°)</span>
@@ -212,7 +216,8 @@ export const ModelEditorPanel: React.FC<ModelEditorPanelProps> = ({
               className={`btn-toggle ${editState[fk] ? 'on' : ''}`}
               onClick={() => onChangeEditState((p) => ({ ...p, [fk]: !p[fk] }))}
             >
-              <FlipHorizontal2 size={13} /> {['X反転', 'Y反転', 'Z反転'][i]}
+              <FlipHorizontal2 size={13} />{' '}
+              {[t.modelEditor.flipX, t.modelEditor.flipY, t.modelEditor.flipZ][i]}
             </button>
           ))}
         </div>
@@ -225,7 +230,7 @@ export const ModelEditorPanel: React.FC<ModelEditorPanelProps> = ({
               onChangeEditState((p) => ({ ...p, autoGround: e.target.checked }))
             }
           />
-          <span>底面を床に自動接地 (Min Y = 0)</span>
+          <span>{t.modelEditor.autoGround}</span>
         </label>
       </div>
 
@@ -233,18 +238,18 @@ export const ModelEditorPanel: React.FC<ModelEditorPanelProps> = ({
       <div className="panel-section">
         <div className="section-header">
           <h3>
-            <Scissors size={14} /> モデル簡素化・トリミング
+            <Scissors size={14} /> {t.modelEditor.simplifyCropTitle}
           </h3>
           <button
             className={`btn-xs ${showWireframe ? 'active' : ''}`}
             onClick={onToggleWireframe}
           >
-            ワイヤー枠
+            {t.modelEditor.wireframe}
           </button>
         </div>
 
         <div className="field-label">
-          <span>メッシュ簡素化（頂点クラスタリング）</span>
+          <span>{t.modelEditor.meshSimplifyLabel}</span>
           <div className="segmented-4">
             {([0, 1, 2, 3] as const).map((lvl) => (
               <button
@@ -252,7 +257,7 @@ export const ModelEditorPanel: React.FC<ModelEditorPanelProps> = ({
                 className={editState.simplifyLevel === lvl ? 'active' : ''}
                 onClick={() => onChangeEditState((p) => ({ ...p, simplifyLevel: lvl }))}
               >
-                {['なし', '弱', '中', '強'][lvl]}
+                {t.modelEditor.simplifyLevels[lvl]}
               </button>
             ))}
           </div>
@@ -260,7 +265,7 @@ export const ModelEditorPanel: React.FC<ModelEditorPanelProps> = ({
 
         <div className="crop-grid">
           <label className="mini-slider">
-            <span>下カット (Y min {Math.round(editState.crop.minY * 100)}%)</span>
+            <span>{t.modelEditor.cropMinY(Math.round(editState.crop.minY * 100))}</span>
             <input
               type="range"
               min={0}
@@ -276,7 +281,7 @@ export const ModelEditorPanel: React.FC<ModelEditorPanelProps> = ({
             />
           </label>
           <label className="mini-slider">
-            <span>上カット (Y max {Math.round(editState.crop.maxY * 100)}%)</span>
+            <span>{t.modelEditor.cropMaxY(Math.round(editState.crop.maxY * 100))}</span>
             <input
               type="range"
               min={0.2}
@@ -296,7 +301,7 @@ export const ModelEditorPanel: React.FC<ModelEditorPanelProps> = ({
 
       <div className="panel-footer">
         <button className="btn btn-primary btn-full" onClick={onGoToConvert}>
-          <span>ナノブロックへ変換を実行</span>
+          <span>{t.modelEditor.executeConvert}</span>
           <ArrowRight size={16} />
         </button>
       </div>

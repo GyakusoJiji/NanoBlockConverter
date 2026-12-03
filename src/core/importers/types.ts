@@ -1,12 +1,14 @@
 export interface MaterialSlot {
   slotIndex: number;
   name: string;
+  nameEn?: string;
   colorHex: string;
   materialType?: string;
 }
 
 export interface ImportedMeshData {
   name: string;
+  nameEn?: string;
   sourceFormat: 'stl' | '3mf' | 'sample';
   /** Flat array [x0, y0, z0, x1, y1, z1, ...], 9 floats per triangle (non-indexed), Y-up in mm */
   positions: Float32Array;
@@ -22,6 +24,7 @@ export interface ImportedMeshData {
   };
   /** Optional parser diagnostics (e.g., paint_color subdivision count, filament info) */
   metadataNotes: string[];
+  metadataNotesEn?: string[];
 }
 
 export interface CropBounds {

@@ -39,6 +39,7 @@ import { HeaderBar } from './components/HeaderBar';
 import { ModelEditorPanel } from './components/ModelEditorPanel';
 import { PartsCatalogModal } from './components/PartsCatalogModal';
 import { AppStage, BrickTool, Viewport3D, ViewportHandle } from './components/Viewport3D';
+import { useI18n } from './i18n/I18nContext';
 
 function computeSolvedPipeline(
   mesh: ImportedMeshData,
@@ -51,6 +52,7 @@ function computeSolvedPipeline(
 }
 
 export const App: React.FC = () => {
+  const { locale, t } = useI18n();
   const initialMesh = useMemo(() => createSampleModel('shiba'), []);
   const initialEdit = useMemo(() => createDefaultModelEditState('#C78A4B'), []);
   const initialOptions = useMemo(() => createDefaultSolverOptions(), []);
@@ -196,17 +198,15 @@ export const App: React.FC = () => {
           setCurrentStepIndex(0);
           setStepDropProgress(1);
           setIsPlaying(false);
-          showToast(
-            `ナノブロック変換完了: ${res.bricks.length}パーツ (スコア ${res.report.score}点)`
-          );
+          showToast(t.app.toastConverted(res.bricks.length, res.report.score));
         } catch (err) {
-          showToast(`変換エラー: ${(err as Error).message}`, 'error');
+          showToast(t.app.toastConvertError((err as Error).message), 'error');
         } finally {
           setIsConverting(false);
         }
       }, 20);
     },
-    [sourceMesh, editState, solverOptions, showToast]
+    [sourceMesh, editState, solverOptions, showToast, t]
   );
 
   // Import STL / 3MF file
@@ -221,11 +221,11 @@ export const App: React.FC = () => {
         } else if (lower.endsWith('.3mf')) {
           imported = parse3mfBuffer(buf, file.name);
         } else {
-          showToast('対応しているファイル形式は .stl または .3mf のみです。', 'error');
+          showToast(t.app.toastInvalidFile, 'error');
           return;
         }
         if (imported.triangleSlotIndices.length === 0) {
-          showToast('メッシュ内に有効な三角形が見つかりませんでした。', 'error');
+          showToast(t.app.toastNoTriangles, 'error');
           return;
         }
         const nextEdit = createDefaultModelEditState(
@@ -237,10 +237,10 @@ export const App: React.FC = () => {
         runConversion(imported, nextEdit, solverOptions);
         setTimeout(() => viewportRef.current?.resetCamera(), 50);
       } catch (err) {
-        showToast(`ファイル読み込みに失敗しました: ${(err as Error).message}`, 'error');
+        showToast(t.app.toastFileLoadError((err as Error).message), 'error');
       }
     },
-    [runConversion, solverOptions, showToast]
+    [runConversion, solverOptions, showToast, t]
   );
 
   const handleLoadSample = useCallback(
@@ -261,20 +261,20 @@ export const App: React.FC = () => {
     async (file: File) => {
       try {
         const text = await file.text();
-        const proj = parseProjectJson(text);
-        setSourceMesh((prev) => ({ ...prev, name: proj.modelName }));
+        const proj = parseProjectJson(text, locale);
+        setSourceMesh((prev) => ({ ...prev, name: proj.modelName, nameEn: undefined }));
         setSolverOptions((prev) => ({ ...prev, baseplate: proj.baseplate }));
         setBricks(proj.bricks);
         setPastHistory([]);
         setFutureHistory([]);
         setSelectedBrickId(null);
         setStage('brick');
-        showToast(`プロジェクト「${proj.modelName}」を読み込みました (${proj.bricks.length}パーツ)`);
+        showToast(t.app.toastProjectLoaded(proj.modelName, proj.bricks.length));
       } catch (err) {
-        showToast(`プロジェクト読込エラー: ${(err as Error).message}`, 'error');
+        showToast(t.app.toastProjectLoadError((err as Error).message), 'error');
       }
     },
-    [showToast]
+    [locale, showToast, t]
   );
 
   // Brick editor actions
@@ -311,9 +311,9 @@ export const App: React.FC = () => {
       setActiveColorId(b.colorId);
       setActiveRotation(b.rotation);
       setBrickTool('add');
-      showToast(`スポイト取得: ${b.partId} / ${b.colorId}`);
+      showToast(t.app.toastEyedropper(b.partId, b.colorId));
     },
-    [showToast]
+    [showToast, t]
   );
 
   const handleDeleteBrick = useCallback(
@@ -351,9 +351,9 @@ export const App: React.FC = () => {
         useCornerBricks: solverOptions.useCornerBricks,
       });
       commitBricks(updated);
-      showToast(`第 ${layerY + 1} 段のブロック統合を最適化しました`);
+      showToast(t.app.toastOptimizeLayer(layerY + 1));
     },
-    [bricks, solverOptions.useCornerBricks, commitBricks, showToast]
+    [bricks, solverOptions.useCornerBricks, commitBricks, showToast, t]
   );
 
   // Assembly animation playback loop
@@ -401,13 +401,18 @@ export const App: React.FC = () => {
     setTimeout(() => setStepDropProgress(1), 220);
   }, []);
 
+  const displayModelName = useMemo(
+    () => (locale === 'en' ? (sourceMesh.nameEn ?? sourceMesh.name) : sourceMesh.name),
+    [locale, sourceMesh.name, sourceMesh.nameEn]
+  );
+
   // Video export handler
   const handleExportVideo = useCallback(async () => {
     if (!viewportRef.current || assemblySteps.length === 0) return;
     setIsPlaying(false);
     setIsExportingVideo(true);
     setVideoProgress(0);
-    setVideoStatus('動画エンコーダを初期化中...');
+    setVideoStatus(t.app.toastVideoInit);
 
     const abort = new AbortController();
     videoAbortRef.current = abort;
@@ -420,7 +425,7 @@ export const App: React.FC = () => {
 
     try {
       const filename = await exportAssemblyVideo({
-        modelName: sourceMesh.name,
+        modelName: displayModelName,
         steps: assemblySteps,
         totalBricks: bricks.length,
         width: w,
@@ -434,19 +439,20 @@ export const App: React.FC = () => {
           setVideoStatus(text);
         },
         abortSignal: abort.signal,
+        locale,
       });
-      showToast(`組立動画を保存しました: ${filename}`);
+      showToast(t.app.toastVideoSaved(filename));
     } catch (err) {
-      if ((err as Error).message.includes('キャンセル')) {
-        showToast('動画出力をキャンセルしました');
+      if (abort.signal.aborted) {
+        showToast(t.app.toastVideoCancelled);
       } else {
-        showToast(`動画出力エラー: ${(err as Error).message}`, 'error');
+        showToast(t.app.toastVideoError((err as Error).message), 'error');
       }
     } finally {
       setIsExportingVideo(false);
       videoAbortRef.current = null;
     }
-  }, [assemblySteps, bricks.length, sourceMesh.name, turntableActive, videoResolution, showToast]);
+  }, [assemblySteps, bricks.length, displayModelName, locale, turntableActive, videoResolution, showToast, t]);
 
   // Global Keyboard Shortcuts
   useEffect(() => {
@@ -514,12 +520,12 @@ export const App: React.FC = () => {
           setIsPlaying(false);
           setStage(next);
         }}
-        modelName={sourceMesh.name}
+        modelName={displayModelName}
         hasBricks={bricks.length > 0}
         onImportMeshFile={handleImportMeshFile}
         onLoadSample={handleLoadSample}
         onSaveProject={() =>
-          exportProjectJson(sourceMesh.name, bricks, solverOptions.baseplate)
+          exportProjectJson(displayModelName, bricks, solverOptions.baseplate)
         }
         onLoadProjectFile={handleLoadProjectFile}
         onOpenCatalog={() => setCatalogOpen(true)}
@@ -598,7 +604,7 @@ export const App: React.FC = () => {
                 if (solveResult) {
                   commitBricks(solveResult.bricks);
                   setSelectedBrickId(null);
-                  showToast('変換直後の状態にリセットしました');
+                  showToast(t.app.toastResetBricks);
                 }
               }}
             />
@@ -643,14 +649,15 @@ export const App: React.FC = () => {
               onCancelVideo={() => videoAbortRef.current?.abort()}
               onExportHtml={() =>
                 exportHtmlInstructions(
-                  sourceMesh.name,
+                  displayModelName,
                   bricks,
                   assemblySteps,
                   liveBom,
-                  solverOptions.baseplate
+                  solverOptions.baseplate,
+                  locale
                 )
               }
-              onExportCsv={() => exportBomCsv(liveBom, sourceMesh.name)}
+              onExportCsv={() => exportBomCsv(liveBom, displayModelName, locale)}
             />
           )}
         </aside>
@@ -688,17 +695,19 @@ export const App: React.FC = () => {
 
           {/* Floating Stage Guide Pill */}
           <div className="viewport-hud-pill">
-            {stage === 'model' && 'STL / 3MF 元モデル編集中 — サイズや向き・簡素化を調整して変換してください'}
-            {stage === 'convert' && 'ドラッグで3D回転 / ホイール拡大 — 実物ナノブロック規格 (4×4×3.2mm) で変換中'}
-            {stage === 'brick' && '左クリック: ツール操作 / 右ドラッグ: 平行移動 / Rキー: 回転 / Ctrl+Z: 戻す'}
+            {stage === 'model' && t.app.hudModel}
+            {stage === 'convert' && t.app.hudConvert}
+            {stage === 'brick' && t.app.hudBrick}
             {stage === 'assembly' &&
               (assemblySteps[currentStepIndex]
-                ? `STEP ${currentStepIndex + 1} / ${assemblySteps.length} — ${
+                ? t.app.hudAssemblyStep(
+                    currentStepIndex + 1,
+                    assemblySteps.length,
                     assemblySteps[currentStepIndex].isBaseplate
-                      ? 'ベースプレート設置'
-                      : `第 ${assemblySteps[currentStepIndex].layerY + 1} 段を組立て`
-                  }`
-                : '組立ステップ')}
+                      ? t.app.hudAssemblyBaseplate
+                      : t.app.hudAssemblyLayer(assemblySteps[currentStepIndex].layerY + 1)
+                  )
+                : t.app.hudAssemblyEmpty)}
           </div>
         </section>
 
@@ -709,7 +718,7 @@ export const App: React.FC = () => {
           onEnableRecommendedBaseplate={(bp: BaseplateOption) => {
             const nextOpts = { ...solverOptions, baseplate: bp };
             setSolverOptions(nextOpts);
-            showToast(`ベースプレート (${bp}) を有効にしました`);
+            showToast(t.app.toastEnableBaseplate(bp));
           }}
           onHighlightBrickIds={(ids) => {
             if (ids.length > 0) {
@@ -718,7 +727,7 @@ export const App: React.FC = () => {
               setStage('brick');
             }
           }}
-          onExportCsv={() => exportBomCsv(liveBom, sourceMesh.name)}
+          onExportCsv={() => exportBomCsv(liveBom, displayModelName, locale)}
         />
       </main>
 
@@ -727,8 +736,8 @@ export const App: React.FC = () => {
       {isDraggingFile && (
         <div className="drop-overlay">
           <div className="drop-box">
-            <strong>STL または Bambu Lab 3MF ファイルをドロップ</strong>
-            <span>ドロップしてモデルを読み込みます</span>
+            <strong>{t.app.dropTitle}</strong>
+            <span>{t.app.dropSub}</span>
           </div>
         </div>
       )}

@@ -21,6 +21,7 @@ import { CropBounds } from '../core/importers/types';
 import { getBrickGeometry } from '../core/render/brickGeometries';
 import { AssemblyStep, BuildabilityReport, PlacedBrick } from '../core/solver/types';
 import { VideoRenderFrameArgs } from '../core/export/videoExporter';
+import { useI18n } from '../i18n/I18nContext';
 
 export type AppStage = 'model' | 'convert' | 'brick' | 'assembly';
 export type BrickTool = 'select' | 'add' | 'paint' | 'eyedropper' | 'delete';
@@ -149,6 +150,7 @@ function disposeObject3D(root: THREE.Object3D) {
 }
 
 export const Viewport3D = React.forwardRef<ViewportHandle, Viewport3DProps>((props, ref) => {
+  const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -941,10 +943,10 @@ export const Viewport3D = React.forwardRef<ViewportHandle, Viewport3DProps>((pro
   return (
     <div ref={containerRef} className="viewport-canvas-wrap">
       <div className="viewport-camera-bar">
-        <button onClick={() => setCameraView('iso')} title="斜めビュー">斜め</button>
-        <button onClick={() => setCameraView('front')} title="正面ビュー">正面</button>
-        <button onClick={() => setCameraView('side')} title="側面ビュー">側面</button>
-        <button onClick={() => setCameraView('top')} title="上面ビュー">上面</button>
+        <button onClick={() => setCameraView('iso')} title={t.viewport.isoTitle}>{t.viewport.iso}</button>
+        <button onClick={() => setCameraView('front')} title={t.viewport.frontTitle}>{t.viewport.front}</button>
+        <button onClick={() => setCameraView('side')} title={t.viewport.sideTitle}>{t.viewport.side}</button>
+        <button onClick={() => setCameraView('top')} title={t.viewport.topTitle}>{t.viewport.top}</button>
       </div>
     </div>
   );

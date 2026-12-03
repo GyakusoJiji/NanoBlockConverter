@@ -95,7 +95,7 @@ function parseBinaryStl(buffer: ArrayBuffer, name: string): ImportedMeshData {
   const triangleSlotIndices = new Uint16Array(maxSafeCount);
   const colorToSlot = new Map<string, number>();
   const materialSlots: MaterialSlot[] = [
-    { slotIndex: 0, name: 'デフォルト色', colorHex: '#D7282F', materialType: 'STL' },
+    { slotIndex: 0, name: 'デフォルト色', nameEn: 'Default Color', colorHex: '#D7282F', materialType: 'STL' },
   ];
 
   let hasCustomFaceColors = false;
@@ -145,6 +145,7 @@ function parseBinaryStl(buffer: ArrayBuffer, name: string): ImportedMeshData {
         materialSlots.push({
           slotIndex: slotIdx,
           name: `STL カラー ${slotIdx}`,
+          nameEn: `STL Color ${slotIdx}`,
           colorHex: hex,
           materialType: 'STL-RGB',
         });
@@ -156,8 +157,10 @@ function parseBinaryStl(buffer: ArrayBuffer, name: string): ImportedMeshData {
 
   const bounds = normalizeMeshToOriginAndFloor(positions);
   const notes = [`バイナリSTL読込: ${maxSafeCount.toLocaleString()} 三角形`];
+  const notesEn = [`Binary STL loaded: ${maxSafeCount.toLocaleString()} triangles`];
   if (hasCustomFaceColors) {
     notes.push(`STL面カラー属性を検出 (${materialSlots.length - 1}色)`);
+    notesEn.push(`Detected STL face color attributes (${materialSlots.length - 1} colors)`);
   }
 
   return {
@@ -168,6 +171,7 @@ function parseBinaryStl(buffer: ArrayBuffer, name: string): ImportedMeshData {
     materialSlots,
     bounds,
     metadataNotes: notes,
+    metadataNotesEn: notesEn,
   };
 }
 
@@ -196,9 +200,10 @@ function parseAsciiStl(buffer: ArrayBuffer, name: string): ImportedMeshData {
     positions,
     triangleSlotIndices,
     materialSlots: [
-      { slotIndex: 0, name: 'デフォルト色', colorHex: '#D7282F', materialType: 'STL' },
+      { slotIndex: 0, name: 'デフォルト色', nameEn: 'Default Color', colorHex: '#D7282F', materialType: 'STL' },
     ],
     bounds,
     metadataNotes: [`ASCII STL読込: ${triCount.toLocaleString()} 三角形`],
+    metadataNotesEn: [`ASCII STL loaded: ${triCount.toLocaleString()} triangles`],
   };
 }

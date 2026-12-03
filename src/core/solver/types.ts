@@ -81,6 +81,7 @@ export interface BuildabilityIssue {
   severity: 'error' | 'warning';
   brickIds: string[];
   messageJa: string;
+  messageEn: string;
 }
 
 export interface BuildabilityReport {
@@ -118,9 +119,12 @@ export interface AssemblyStep {
 export interface BomEntry {
   partId: string;
   partNameJa: string;
+  partNameEn: string;
   codeName: string;
+  codeNameEn?: string;
   colorId: string;
   colorNameJa: string;
+  colorNameEn: string;
   colorHex: string;
   translucent: boolean;
   count: number;

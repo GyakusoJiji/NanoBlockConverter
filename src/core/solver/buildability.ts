@@ -261,6 +261,7 @@ export function validateBuildability(
       severity: 'error',
       brickIds: Array.from(collisionBrickIds),
       messageJa: `ブロック同士が重なっています (${collisionCount}箇所)。`,
+      messageEn: `Overlapping bricks detected (${collisionCount} collisions).`,
     });
   }
   if (floatingBrickIds.length > 0) {
@@ -269,6 +270,7 @@ export function validateBuildability(
       severity: 'error',
       brickIds: floatingBrickIds,
       messageJa: `接地面（1段目）につながっていない宙浮きブロックがあります (${floatingBrickIds.length}個)。`,
+      messageEn: `Floating bricks not connected to the ground layer (${floatingBrickIds.length} bricks).`,
     });
   }
   if (unsupportedBrickIds.length > 0) {
@@ -277,6 +279,7 @@ export function validateBuildability(
       severity: 'error',
       brickIds: unsupportedBrickIds,
       messageJa: `真下にポッチの支えがないブロックがあります (${unsupportedBrickIds.length}個)。`,
+      messageEn: `Bricks lacking stud support directly beneath them (${unsupportedBrickIds.length} bricks).`,
     });
   }
   if (disconnectedComponentCount > 1) {
@@ -288,6 +291,10 @@ export function validateBuildability(
         bpSize === 0
           ? `モデルが${disconnectedComponentCount}つの独立した塊に分かれています。10×10 / 20×20 ベースプレートをONにするか連結してください。`
           : `ベースプレート外の独立した塊が${disconnectedComponentCount}個あります。`,
+      messageEn:
+        bpSize === 0
+          ? `Model is split into ${disconnectedComponentCount} disconnected parts. Enable a 10×10 / 20×20 baseplate or connect them.`
+          : `${disconnectedComponentCount} disconnected parts remain outside the baseplate.`,
     });
   }
   if (unstableCantileverIds.length > 0) {
@@ -296,6 +303,7 @@ export function validateBuildability(
       severity: 'warning',
       brickIds: unstableCantileverIds,
       messageJa: `片持ち張り出しが大きく不安定なブロックがあります (${unstableCantileverIds.length}個)。`,
+      messageEn: `Unstable cantilever bricks with excessive overhang (${unstableCantileverIds.length} bricks).`,
     });
   }
   if (weakJointBrickIds.length > 0) {
@@ -304,6 +312,7 @@ export function validateBuildability(
       severity: 'warning',
       brickIds: weakJointBrickIds,
       messageJa: `1ポッチのみで支える細い接合部があります (${weakJointBrickIds.length}箇所)。`,
+      messageEn: `Fragile single-stud bottleneck joints detected (${weakJointBrickIds.length} locations).`,
     });
   }
 

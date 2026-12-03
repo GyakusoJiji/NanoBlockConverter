@@ -5,11 +5,13 @@ import {
   Box,
   Film,
   FolderOpen,
+  Globe,
   Save,
   Sparkles,
   Upload,
 } from 'lucide-react';
 import { SAMPLE_MODELS, SampleModelId } from '../core/importers/sampleModels';
+import { useI18n } from '../i18n/I18nContext';
 import { AppStage } from './Viewport3D';
 
 interface HeaderBarProps {
@@ -37,6 +39,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 }) => {
   const meshFileRef = useRef<HTMLInputElement | null>(null);
   const jsonFileRef = useRef<HTMLInputElement | null>(null);
+  const { locale, toggleLocale, t } = useI18n();
 
   return (
     <header className="topbar">
@@ -57,14 +60,14 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             onClick={() => onChangeStage('model')}
           >
             <Box size={15} />
-            <span>1. モデル読込・編集</span>
+            <span>{t.header.stageModel}</span>
           </button>
           <button
             className={`stage-tab ${stage === 'convert' ? 'active' : ''}`}
             onClick={() => onChangeStage('convert')}
           >
             <Sparkles size={15} />
-            <span>2. ナノブロック変換</span>
+            <span>{t.header.stageConvert}</span>
           </button>
           <button
             className={`stage-tab ${stage === 'brick' ? 'active' : ''}`}
@@ -72,7 +75,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             disabled={!hasBricks}
           >
             <Blocks size={15} />
-            <span>3. ブロック微調整</span>
+            <span>{t.header.stageBrick}</span>
           </button>
           <button
             className={`stage-tab ${stage === 'assembly' ? 'active' : ''}`}
@@ -80,7 +83,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             disabled={!hasBricks}
           >
             <Film size={15} />
-            <span>4. 組立アニメ・出力</span>
+            <span>{t.header.stageAssembly}</span>
           </button>
         </nav>
       </div>
@@ -112,10 +115,10 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         <button
           className="btn btn-primary"
           onClick={() => meshFileRef.current?.click()}
-          title="STLまたはBambu Lab .3mfファイルを読み込む"
+          title={t.header.openMeshTitle}
         >
           <Upload size={15} />
-          <span>STL / 3MF を開く</span>
+          <span>{t.header.openMesh}</span>
         </button>
 
         <select
@@ -125,14 +128,14 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             const val = e.target.value as SampleModelId;
             if (val) onLoadSample(val);
           }}
-          title="サンプルモデルを読み込む"
+          title={t.header.sampleTitle}
         >
           <option value="" disabled>
-            サンプルモデル...
+            {t.header.samplePlaceholder}
           </option>
           {SAMPLE_MODELS.map((s) => (
             <option key={s.id} value={s.id}>
-              {s.nameJa}
+              {locale === 'en' ? s.nameEn : s.nameJa}
             </option>
           ))}
         </select>
@@ -141,28 +144,39 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           className="btn btn-ghost"
           onClick={onSaveProject}
           disabled={!hasBricks}
-          title="現在のブロック編集データをJSON保存"
+          title={t.header.saveTitle}
         >
           <Save size={15} />
-          <span>保存</span>
+          <span>{t.header.save}</span>
         </button>
 
         <button
           className="btn btn-ghost"
           onClick={() => jsonFileRef.current?.click()}
-          title="保存したプロジェクトJSONを読み込む"
+          title={t.header.loadTitle}
         >
           <FolderOpen size={15} />
-          <span>読込</span>
+          <span>{t.header.load}</span>
         </button>
 
         <button
           className="btn btn-outline"
           onClick={onOpenCatalog}
-          title="カワダ ナノブロックパーツ規格図鑑"
+          title={t.header.catalogTitle}
         >
           <BookOpen size={15} />
-          <span>パーツ図鑑</span>
+          <span>{t.header.catalog}</span>
+        </button>
+
+        <button
+          type="button"
+          className="btn btn-outline lang-toggle-single"
+          onClick={toggleLocale}
+          aria-label={t.header.languageToggleAria}
+          title={t.header.languageToggleAria}
+        >
+          <Globe size={15} />
+          <span>{t.header.langModeLabel}</span>
         </button>
       </div>
     </header>

@@ -6,7 +6,9 @@ export type SampleModelId = 'shiba' | 'rocket' | 'pagoda' | 'heart_trophy';
 export interface SampleModelInfo {
   id: SampleModelId;
   nameJa: string;
+  nameEn: string;
   subtitleJa: string;
+  subtitleEn: string;
   defaultTargetStuds: number;
 }
 
@@ -14,25 +16,33 @@ export const SAMPLE_MODELS: SampleModelInfo[] = [
   {
     id: 'shiba',
     nameJa: '柴犬フィギュア',
+    nameEn: 'Shiba Inu Figure',
     subtitleJa: '5色マルチカラー（キャメル・白・黒・赤首輪）',
+    subtitleEn: '5-color multi-part figure (camel, white, black, red collar)',
     defaultTargetStuds: 18,
   },
   {
     id: 'rocket',
     nameJa: 'スペースロケット',
+    nameEn: 'Space Rocket',
     subtitleJa: '翼＆クリア窓付き（オーバーハング補強テストに最適）',
+    subtitleEn: 'Fins & clear porthole (ideal for overhang support testing)',
     defaultTargetStuds: 20,
   },
   {
     id: 'pagoda',
     nameJa: '五重塔風タワー',
+    nameEn: 'Five-Story Pagoda',
     subtitleJa: '伝統建築シルエット・屋根スロープ対応',
+    subtitleEn: 'Traditional tiered pagoda silhouette with sloped roofs',
     defaultTargetStuds: 22,
   },
   {
     id: 'heart_trophy',
     nameJa: 'ハートトロフィー',
+    nameEn: 'Heart Trophy',
     subtitleJa: '広がり形状・リアル組立性検証向け',
+    subtitleEn: 'Flared silhouette for buildability & support verification',
     defaultTargetStuds: 16,
   },
 ];
@@ -166,18 +176,26 @@ class MeshBuilder {
     }
   }
 
-  build(name: string, slots: MaterialSlot[], notes: string[]): ImportedMeshData {
+  build(
+    name: string,
+    nameEn: string,
+    slots: MaterialSlot[],
+    notes: string[],
+    notesEn: string[]
+  ): ImportedMeshData {
     const positions = new Float32Array(this.positions);
     const triangleSlotIndices = new Uint16Array(this.slots);
     const bounds = normalizeMeshToOriginAndFloor(positions);
     return {
       name,
+      nameEn,
       sourceFormat: 'sample',
       positions,
       triangleSlotIndices,
       materialSlots: slots,
       bounds,
       metadataNotes: notes,
+      metadataNotesEn: notesEn,
     };
   }
 }
@@ -186,11 +204,11 @@ export function createSampleModel(id: SampleModelId): ImportedMeshData {
   if (id === 'shiba') {
     const mb = new MeshBuilder();
     const slots: MaterialSlot[] = [
-      { slotIndex: 0, name: 'キャメル（毛色）', colorHex: '#C78A4B', materialType: 'PLA' },
-      { slotIndex: 1, name: 'ホワイト（腹・頬）', colorHex: '#F6F7F9', materialType: 'PLA' },
-      { slotIndex: 2, name: 'ブラック（目・鼻）', colorHex: '#1F2227', materialType: 'PLA' },
-      { slotIndex: 3, name: 'レッド（首輪）', colorHex: '#D7282F', materialType: 'PLA' },
-      { slotIndex: 4, name: 'ピンク（耳・肉球）', colorHex: '#F48EB1', materialType: 'PLA' },
+      { slotIndex: 0, name: 'キャメル（毛色）', nameEn: 'Camel (Coat)', colorHex: '#C78A4B', materialType: 'PLA' },
+      { slotIndex: 1, name: 'ホワイト（腹・頬）', nameEn: 'White (Belly & Cheeks)', colorHex: '#F6F7F9', materialType: 'PLA' },
+      { slotIndex: 2, name: 'ブラック（目・鼻）', nameEn: 'Black (Eyes & Nose)', colorHex: '#1F2227', materialType: 'PLA' },
+      { slotIndex: 3, name: 'レッド（首輪）', nameEn: 'Red (Collar)', colorHex: '#D7282F', materialType: 'PLA' },
+      { slotIndex: 4, name: 'ピンク（耳・肉球）', nameEn: 'Pink (Ears & Paws)', colorHex: '#F48EB1', materialType: 'PLA' },
     ];
     // Torso
     mb.addBox(0, 14, 0, 22, 16, 28, 0);
@@ -221,16 +239,22 @@ export function createSampleModel(id: SampleModelId): ImportedMeshData {
     mb.addBox(0, 22, -16, 6, 12, 7, 0);
     mb.addBox(0, 27, -14, 6, 6, 8, 1);
 
-    return mb.build('サンプル: 柴犬フィギュア', slots, ['プリセット多色サンプル (5色)']);
+    return mb.build(
+      'サンプル: 柴犬フィギュア',
+      'Sample: Shiba Inu Figure',
+      slots,
+      ['プリセット多色サンプル (5色)'],
+      ['Preset multi-color sample (5 colors)']
+    );
   }
 
   if (id === 'rocket') {
     const mb = new MeshBuilder();
     const slots: MaterialSlot[] = [
-      { slotIndex: 0, name: 'ホワイト（機体）', colorHex: '#F6F7F9', materialType: 'PLA' },
-      { slotIndex: 1, name: 'レッド（ノーズ・翼）', colorHex: '#D7282F', materialType: 'PLA' },
-      { slotIndex: 2, name: 'ダークグレー（ノズル）', colorHex: '#5A606B', materialType: 'PLA' },
-      { slotIndex: 3, name: 'パステルブルー（窓）', colorHex: '#8BC5EA', materialType: 'PLA' },
+      { slotIndex: 0, name: 'ホワイト（機体）', nameEn: 'White (Fuselage)', colorHex: '#F6F7F9', materialType: 'PLA' },
+      { slotIndex: 1, name: 'レッド（ノーズ・翼）', nameEn: 'Red (Nose & Fins)', colorHex: '#D7282F', materialType: 'PLA' },
+      { slotIndex: 2, name: 'ダークグレー（ノズル）', nameEn: 'Dark Gray (Nozzle)', colorHex: '#5A606B', materialType: 'PLA' },
+      { slotIndex: 3, name: 'パステルブルー（窓）', nameEn: 'Pastel Blue (Porthole)', colorHex: '#8BC5EA', materialType: 'PLA' },
     ];
     // Engine nozzles & base ring
     mb.addFrustum(0, 0, 7, 0, 9, 9, 11, 11, 16, 2);
@@ -249,16 +273,22 @@ export function createSampleModel(id: SampleModelId): ImportedMeshData {
     mb.addBox(0, 10, -14, 3.5, 14, 10, 1);
     mb.addBox(0, 10, 14, 3.5, 14, 10, 1);
 
-    return mb.build('サンプル: スペースロケット', slots, ['プリセット多色サンプル (4色)']);
+    return mb.build(
+      'サンプル: スペースロケット',
+      'Sample: Space Rocket',
+      slots,
+      ['プリセット多色サンプル (4色)'],
+      ['Preset multi-color sample (4 colors)']
+    );
   }
 
   if (id === 'pagoda') {
     const mb = new MeshBuilder();
     const slots: MaterialSlot[] = [
-      { slotIndex: 0, name: 'ダークグレー（瓦屋根）', colorHex: '#5A606B', materialType: 'PLA' },
-      { slotIndex: 1, name: 'レッド（柱・欄干）', colorHex: '#D7282F', materialType: 'PLA' },
-      { slotIndex: 2, name: 'ホワイト（漆喰壁）', colorHex: '#F6F7F9', materialType: 'PLA' },
-      { slotIndex: 3, name: 'クロムイエロー（相輪）', colorHex: '#F4A61B', materialType: 'PLA' },
+      { slotIndex: 0, name: 'ダークグレー（瓦屋根）', nameEn: 'Dark Gray (Tiled Roof)', colorHex: '#5A606B', materialType: 'PLA' },
+      { slotIndex: 1, name: 'レッド（柱・欄干）', nameEn: 'Red (Pillars & Railings)', colorHex: '#D7282F', materialType: 'PLA' },
+      { slotIndex: 2, name: 'ホワイト（漆喰壁）', nameEn: 'White (Plaster Walls)', colorHex: '#F6F7F9', materialType: 'PLA' },
+      { slotIndex: 3, name: 'クロムイエロー（相輪）', nameEn: 'Chrome Yellow (Spire)', colorHex: '#F4A61B', materialType: 'PLA' },
     ];
     // Stone base
     mb.addBox(0, 2.5, 0, 34, 5, 34, 0);
@@ -283,15 +313,21 @@ export function createSampleModel(id: SampleModelId): ImportedMeshData {
     // Finial spire (Sorin)
     mb.addBox(0, 63, 0, 4, 12, 4, 3);
 
-    return mb.build('サンプル: 五重塔風タワー', slots, ['プリセット多色サンプル (4色)']);
+    return mb.build(
+      'サンプル: 五重塔風タワー',
+      'Sample: Five-Story Pagoda',
+      slots,
+      ['プリセット多色サンプル (4色)'],
+      ['Preset multi-color sample (4 colors)']
+    );
   }
 
   // heart_trophy
   const mb = new MeshBuilder();
   const slots: MaterialSlot[] = [
-    { slotIndex: 0, name: 'レッド（ハート）', colorHex: '#D7282F', materialType: 'PLA' },
-    { slotIndex: 1, name: 'ダークグレー（台座）', colorHex: '#5A606B', materialType: 'PLA' },
-    { slotIndex: 2, name: 'クロムイエロー（プレート）', colorHex: '#F4A61B', materialType: 'PLA' },
+    { slotIndex: 0, name: 'レッド（ハート）', nameEn: 'Red (Heart)', colorHex: '#D7282F', materialType: 'PLA' },
+    { slotIndex: 1, name: 'ダークグレー（台座）', nameEn: 'Dark Gray (Pedestal)', colorHex: '#5A606B', materialType: 'PLA' },
+    { slotIndex: 2, name: 'クロムイエロー（プレート）', nameEn: 'Chrome Yellow (Plaque)', colorHex: '#F4A61B', materialType: 'PLA' },
   ];
   // Pedestal
   mb.addBox(0, 3, 0, 26, 6, 18, 1);
@@ -305,5 +341,11 @@ export function createSampleModel(id: SampleModelId): ImportedMeshData {
   mb.addBox(-8, 35, 0, 14, 7, 10, 0);
   mb.addBox(8, 35, 0, 14, 7, 10, 0);
 
-  return mb.build('サンプル: ハートトロフィー', slots, ['プリセット多色サンプル (3色)']);
+  return mb.build(
+    'サンプル: ハートトロフィー',
+    'Sample: Heart Trophy',
+    slots,
+    ['プリセット多色サンプル (3色)'],
+    ['Preset multi-color sample (3 colors)']
+  );
 }

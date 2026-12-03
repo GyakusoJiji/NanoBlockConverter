@@ -117,6 +117,7 @@ body,
   padding: 6px 11px;
   border-radius: 6px;
   cursor: pointer;
+  white-space: nowrap;
   transition: all 0.15s;
 }
 
@@ -142,6 +143,10 @@ body,
   flex-shrink: 0;
 }
 
+.lang-toggle-single {
+  min-width: 96px;
+}
+
 /* Buttons & Inputs */
 .btn {
   display: inline-flex;
@@ -154,6 +159,7 @@ body,
   font-weight: 600;
   padding: 7px 12px;
   cursor: pointer;
+  white-space: nowrap;
   transition: all 0.14s;
   color: var(--text);
   background: var(--panel-alt);

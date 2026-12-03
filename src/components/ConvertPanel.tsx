@@ -4,6 +4,7 @@ import { PalettePreset } from '../core/nanoblock/colors';
 import { BaseplateOption } from '../core/nanoblock/catalog';
 import { BuildabilityReport, HollowMode, SolverOptions, SupportMode } from '../core/solver/types';
 import { SolveResult } from '../core/solver/brickSolver';
+import { useI18n } from '../i18n/I18nContext';
 
 interface ConvertPanelProps {
   options: SolverOptions;
@@ -24,19 +25,20 @@ export const ConvertPanel: React.FC<ConvertPanelProps> = ({
   onGoToBrickEditor,
   onGoToAssembly,
 }) => {
+  const { t } = useI18n();
   const report: BuildabilityReport | null = solveResult?.report ?? null;
 
   return (
     <div className="panel-scroll">
       <div className="panel-section">
         <div className="section-header">
-          <h3>カラー・パレット</h3>
+          <h3>{t.convert.paletteTitle}</h3>
         </div>
         <div className="segmented-3">
           {([
-            ['starter12', '基本12色'],
-            ['standard27', '標準27色'],
-            ['all33', '全33色(クリア)'],
+            ['starter12', t.convert.presetStarter12],
+            ['standard27', t.convert.presetStandard27],
+            ['all33', t.convert.presetAll33],
           ] as Array<[PalettePreset, string]>).map(([val, label]) => (
             <button
               key={val}
@@ -51,7 +53,7 @@ export const ConvertPanel: React.FC<ConvertPanelProps> = ({
 
       <div className="panel-section">
         <h3>
-          <ShieldCheck size={14} /> 実物組立保証・構造設定
+          <ShieldCheck size={14} /> {t.convert.buildabilityTitle}
         </h3>
 
         <label className="checkbox-row">
@@ -62,25 +64,25 @@ export const ConvertPanel: React.FC<ConvertPanelProps> = ({
               onChangeOptions((p) => ({ ...p, strictBuildability: e.target.checked }))
             }
           />
-          <span>実物組立性を厳格保証（宙浮きゼロ）</span>
+          <span>{t.convert.strictBuildability}</span>
         </label>
 
         <label className="field-label">
-          <span>オーバーハング補強方式</span>
+          <span>{t.convert.overhangSupport}</span>
           <select
             value={options.supportMode}
             onChange={(e) =>
               onChangeOptions((p) => ({ ...p, supportMode: e.target.value as SupportMode }))
             }
           >
-            <option value="clear_pillars">透明クリア柱で目立たず補強（推奨）</option>
-            <option value="solid_match">本体同色ブロックで補強</option>
-            <option value="none">自動補強なし（警告のみ表示）</option>
+            <option value="clear_pillars">{t.convert.supportClearPillars}</option>
+            <option value="solid_match">{t.convert.supportSolidMatch}</option>
+            <option value="none">{t.convert.supportNone}</option>
           </select>
         </label>
 
         <label className="field-label">
-          <span>土台ベースプレート</span>
+          <span>{t.convert.baseplateLabel}</span>
           <select
             value={options.baseplate}
             onChange={(e) =>
@@ -90,19 +92,19 @@ export const ConvertPanel: React.FC<ConvertPanelProps> = ({
               }))
             }
           >
-            <option value="none">なし（モデル底面で自立）</option>
-            <option value="10x10">10×10 ベースプレート (40×40mm)</option>
-            <option value="20x20">20×20 ベースプレート (80×80mm)</option>
+            <option value="none">{t.convert.baseplateNone}</option>
+            <option value="10x10">{t.convert.baseplate10x10}</option>
+            <option value="20x20">{t.convert.baseplate20x20}</option>
           </select>
         </label>
 
         <div className="field-label">
-          <span>中空化・部品数削減</span>
+          <span>{t.convert.hollowModeLabel}</span>
           <div className="segmented-3">
             {([
-              ['solid', '中実 (なし)'],
-              ['shell_2stud', '標準中空'],
-              ['smart_hollow', 'スマート省略'],
+              ['solid', t.convert.hollowSolid],
+              ['shell_2stud', t.convert.hollowShell],
+              ['smart_hollow', t.convert.hollowSmart],
             ] as Array<[HollowMode, string]>).map(([mode, label]) => (
               <button
                 key={mode}
@@ -115,9 +117,7 @@ export const ConvertPanel: React.FC<ConvertPanelProps> = ({
           </div>
         </div>
         {options.hollowMode === 'smart_hollow' && (
-          <div className="hint-banner">
-            モデル形状と強度を保てる内部ピースを自動検証して省略します。
-          </div>
+          <div className="hint-banner">{t.convert.smartHollowHint}</div>
         )}
 
         <label className="checkbox-row">
@@ -128,11 +128,11 @@ export const ConvertPanel: React.FC<ConvertPanelProps> = ({
               onChangeOptions((p) => ({ ...p, internalColorBridging: e.target.checked }))
             }
           />
-          <span>内部カラー継ぎ目またぎ結合（強度優先）</span>
+          <span>{t.convert.internalColorBridging}</span>
         </label>
 
         <div className="field-label">
-          <span>形状の簡素化・ノイズ除去</span>
+          <span>{t.convert.simplifyNoiseLabel}</span>
           <div className="segmented-3">
             {([0, 1, 2] as const).map((lvl) => (
               <button
@@ -140,7 +140,7 @@ export const ConvertPanel: React.FC<ConvertPanelProps> = ({
                 className={options.simplifyStrength === lvl ? 'active' : ''}
                 onClick={() => onChangeOptions((p) => ({ ...p, simplifyStrength: lvl }))}
               >
-                {['なし', '標準', '強 (滑らか)'][lvl]}
+                {t.convert.simplifyStrengths[lvl]}
               </button>
             ))}
           </div>
@@ -148,7 +148,7 @@ export const ConvertPanel: React.FC<ConvertPanelProps> = ({
       </div>
 
       <div className="panel-section">
-        <h3>使用パーツ種類 (Kawada公式形状)</h3>
+        <h3>{t.convert.partTypesTitle}</h3>
         <div className="parts-toggle-list">
           <label className="checkbox-row">
             <input
@@ -158,7 +158,7 @@ export const ConvertPanel: React.FC<ConvertPanelProps> = ({
                 onChangeOptions((p) => ({ ...p, useCornerBricks: e.target.checked }))
               }
             />
-            <span>L字コーナー (2×2 L字) を使用</span>
+            <span>{t.convert.useCornerBricks}</span>
           </label>
           <label className="checkbox-row">
             <input
@@ -168,7 +168,7 @@ export const ConvertPanel: React.FC<ConvertPanelProps> = ({
                 onChangeOptions((p) => ({ ...p, useSlopes: e.target.checked }))
               }
             />
-            <span>スロープ（斜め 1×2 / 2×2）を天面仕上げに使う</span>
+            <span>{t.convert.useSlopes}</span>
           </label>
           <label className="checkbox-row">
             <input
@@ -178,7 +178,7 @@ export const ConvertPanel: React.FC<ConvertPanelProps> = ({
                 onChangeOptions((p) => ({ ...p, useRounds: e.target.checked }))
               }
             />
-            <span>丸ブロック（1×1R / 2×2R）を先端・円柱に使う</span>
+            <span>{t.convert.useRounds}</span>
           </label>
           <label className="checkbox-row">
             <input
@@ -188,7 +188,7 @@ export const ConvertPanel: React.FC<ConvertPanelProps> = ({
                 onChangeOptions((p) => ({ ...p, useFlats: e.target.checked }))
               }
             />
-            <span>フラット（ポッチなし）で最上面を滑らかに</span>
+            <span>{t.convert.useFlats}</span>
           </label>
         </div>
       </div>
@@ -197,15 +197,15 @@ export const ConvertPanel: React.FC<ConvertPanelProps> = ({
         <div className="panel-section">
           <div className="info-box">
             <div className="info-row">
-              <span>変換結果パーツ総数</span>
-              <strong>{report.totalBricks.toLocaleString()} 個</strong>
+              <span>{t.convert.totalParts}</span>
+              <strong>{t.convert.partsCount(report.totalBricks)}</strong>
             </div>
             <div className="info-row">
-              <span>相互ロック結合率</span>
+              <span>{t.convert.interlockingRatio}</span>
               <strong>{Math.round(report.interlockingCrossSeamRatio * 100)}%</strong>
             </div>
             <div className="info-row">
-              <span>スロープ / 丸 / フラット</span>
+              <span>{t.convert.specialPartsSummary}</span>
               <strong>
                 {solveResult.stats.slopeBricks} / {solveResult.stats.roundBricks} /{' '}
                 {solveResult.stats.flatBricks}
@@ -213,28 +213,30 @@ export const ConvertPanel: React.FC<ConvertPanelProps> = ({
             </div>
             {solveResult.stats.autoSupportBricks > 0 && (
               <div className="info-row">
-                <span>自動補強パーツ数</span>
-                <strong>{solveResult.stats.autoSupportBricks} 個</strong>
+                <span>{t.convert.autoSupportParts}</span>
+                <strong>{t.convert.partsCount(solveResult.stats.autoSupportBricks)}</strong>
               </div>
             )}
             {solveResult.stats.savedBricks > 0 ? (
               <div className="info-row">
-                <span>中空省略による削減</span>
-                <strong>-{solveResult.stats.savedBricks} パーツ</strong>
+                <span>{t.convert.hollowSavedParts}</span>
+                <strong>{t.convert.savedPartsValue(solveResult.stats.savedBricks)}</strong>
               </div>
             ) : (
               solveResult.stats.hollowedVoxels > 0 && (
                 <div className="info-row">
-                  <span>中空化セル数</span>
-                  <strong>-{solveResult.stats.hollowedVoxels} セル</strong>
+                  <span>{t.convert.hollowedCells}</span>
+                  <strong>{t.convert.hollowedCellsValue(solveResult.stats.hollowedVoxels)}</strong>
                 </div>
               )
             )}
             <div className="info-row">
-              <span>組立判定</span>
+              <span>{t.convert.buildStatus}</span>
               <strong className={report.isBuildable ? 'text-ok' : 'text-err'}>
                 <CheckCircle2 size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                {report.isBuildable ? `組立可能 (スコア ${report.score})` : `要修正 (${report.score})`}
+                {report.isBuildable
+                  ? t.convert.buildableScore(report.score)
+                  : t.convert.needsFixScore(report.score)}
               </strong>
             </div>
           </div>
@@ -244,15 +246,15 @@ export const ConvertPanel: React.FC<ConvertPanelProps> = ({
       <div className="panel-footer stack-btns">
         <button className="btn btn-primary btn-full" onClick={onReconvert} disabled={isConverting}>
           <RefreshCw size={15} className={isConverting ? 'spin' : ''} />
-          <span>{isConverting ? '再変換中...' : '設定を反映して再変換'}</span>
+          <span>{isConverting ? t.convert.reconverting : t.convert.reconvert}</span>
         </button>
         <div className="btn-row-2">
           <button className="btn btn-outline" onClick={onGoToBrickEditor} disabled={!solveResult}>
-            <span>微調整へ</span>
+            <span>{t.convert.goToBrickEditor}</span>
             <ArrowRight size={14} />
           </button>
           <button className="btn btn-accent" onClick={onGoToAssembly} disabled={!solveResult}>
-            <span>組立アニメ</span>
+            <span>{t.convert.goToAssembly}</span>
             <ArrowRight size={14} />
           </button>
         </div>
