@@ -19,6 +19,16 @@ import { applyModelEdits } from './core/mesh/meshTransform';
 import { BaseplateOption, Rotation90 } from './core/nanoblock/catalog';
 import { buildAssemblyPlan } from './core/solver/assemblyPlanner';
 import {
+  BrickClipboardData,
+  duplicateBrickSmart,
+  moveBrickWithAutoResolve,
+  pasteBrickSmart,
+  resolveAllCollisions,
+  splitBrickTo1x1,
+  updateBrickWithAutoResolve,
+  upsertBrickWithAutoResolve,
+} from './core/solver/brickEditorOps';
+import {
   retileSingleLayer,
   solveBricksFromVoxels,
   SolveResult,
@@ -38,8 +48,15 @@ import { ConvertPanel } from './components/ConvertPanel';
 import { HeaderBar } from './components/HeaderBar';
 import { ModelEditorPanel } from './components/ModelEditorPanel';
 import { PartsCatalogModal } from './components/PartsCatalogModal';
-import { AppStage, BrickTool, Viewport3D, ViewportHandle } from './components/Viewport3D';
+import {
+  AppStage,
+  BrickTool,
+  DraggingPartPayload,
+  Viewport3D,
+  ViewportHandle,
+} from './components/Viewport3D';
 import { useI18n } from './i18n/I18nContext';
+import { getColorName, getPartName } from './i18n/translations';
 
 function computeSolvedPipeline(
   mesh: ImportedMeshData,
@@ -64,6 +81,7 @@ export const App: React.FC = () => {
   const [stage, setStage] = useState<AppStage>('convert');
   const [sourceMesh, setSourceMesh] = useState<ImportedMeshData>(initialMesh);
   const [editState, setEditState] = useState<ModelEditState>(initialEdit);
+  const [modelDirty, setModelDirty] = useState(false);
   const [showWireframe, setShowWireframe] = useState(false);
 
   const [solverOptions, setSolverOptions] = useState<SolverOptions>(initialOptions);
@@ -80,6 +98,9 @@ export const App: React.FC = () => {
   const [activePartId, setActivePartId] = useState<string>('b2x2');
   const [activeColorId, setActiveColorId] = useState<string>('red');
   const [activeRotation, setActiveRotation] = useState<Rotation90>(0);
+  const [autoReplaceInterference, setAutoReplaceInterference] = useState(true);
+  const [copiedBrick, setCopiedBrick] = useState<BrickClipboardData | null>(null);
+  const [draggingPart, setDraggingPart] = useState<DraggingPartPayload | null>(null);
   const [selectedBrickId, setSelectedBrickId] = useState<string | null>(null);
   const [sliceY, setSliceY] = useState<number | null>(null);
   const [xrayMode, setXrayMode] = useState(false);
@@ -198,6 +219,7 @@ export const App: React.FC = () => {
           setCurrentStepIndex(0);
           setStepDropProgress(1);
           setIsPlaying(false);
+          setModelDirty(false);
           showToast(t.app.toastConverted(res.bricks.length, res.report.score));
         } catch (err) {
           showToast(t.app.toastConvertError((err as Error).message), 'error');
@@ -290,11 +312,71 @@ export const App: React.FC = () => {
         rotation: activeRotation,
         colorId: activeColorId,
       };
-      commitBricks([...bricks, newBrick]);
-      setSelectedBrickId(id);
+      const res = upsertBrickWithAutoResolve(bricks, newBrick, {
+        autoReplace: autoReplaceInterference,
+        useCornerBricks: solverOptions.useCornerBricks,
+      });
+      commitBricks(res.bricks);
+      setSelectedBrickId(res.targetBrickId);
+      if (res.replacedBrickCount > 0) {
+        showToast(
+          t.app.toastAutoReplaced(res.replacedBrickCount, res.generatedReplacementCount)
+        );
+      }
     },
-    [activePartId, activeRotation, activeColorId, bricks, commitBricks]
+    [
+      activePartId,
+      activeRotation,
+      activeColorId,
+      autoReplaceInterference,
+      solverOptions.useCornerBricks,
+      bricks,
+      commitBricks,
+      showToast,
+      t,
+    ]
   );
+
+  const handleDropBrick = useCallback(
+    (payload: DraggingPartPayload, x: number, y: number, z: number) => {
+      const id = `nb_drop_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+      const newBrick: PlacedBrick = {
+        id,
+        partId: payload.partId,
+        x,
+        y,
+        z,
+        rotation: payload.rotation,
+        colorId: payload.colorId,
+      };
+      const res = upsertBrickWithAutoResolve(bricks, newBrick, {
+        autoReplace: autoReplaceInterference,
+        useCornerBricks: solverOptions.useCornerBricks,
+      });
+      commitBricks(res.bricks);
+      setSelectedBrickId(res.targetBrickId);
+      setActivePartId(payload.partId);
+      setActiveColorId(payload.colorId);
+      setActiveRotation(payload.rotation);
+      if (res.replacedBrickCount > 0) {
+        showToast(
+          t.app.toastAutoReplaced(res.replacedBrickCount, res.generatedReplacementCount)
+        );
+      }
+    },
+    [
+      bricks,
+      autoReplaceInterference,
+      solverOptions.useCornerBricks,
+      commitBricks,
+      showToast,
+      t,
+    ]
+  );
+
+  const handleDropBrickInvalid = useCallback(() => {
+    showToast(t.app.toastDropUnsupported, 'error');
+  }, [showToast, t]);
 
   const handlePaintBrick = useCallback(
     (id: string) => {
@@ -326,24 +408,120 @@ export const App: React.FC = () => {
 
   const handleUpdateBrick = useCallback(
     (id: string, patch: Partial<PlacedBrick>) => {
-      commitBricks(bricks.map((b) => (b.id === id ? { ...b, ...patch } : b)));
+      const res = updateBrickWithAutoResolve(bricks, id, patch, {
+        autoReplace: autoReplaceInterference,
+        useCornerBricks: solverOptions.useCornerBricks,
+      });
+      if (!res) return;
+      commitBricks(res.bricks);
+      if (res.replacedBrickCount > 0) {
+        showToast(
+          t.app.toastAutoReplaced(res.replacedBrickCount, res.generatedReplacementCount)
+        );
+      }
     },
-    [bricks, commitBricks]
+    [
+      bricks,
+      autoReplaceInterference,
+      solverOptions.useCornerBricks,
+      commitBricks,
+      showToast,
+      t,
+    ]
   );
 
   const handleMoveSelectedBrick = useCallback(
     (dx: number, dy: number, dz: number) => {
       if (!selectedBrickId) return;
-      commitBricks(
-        bricks.map((b) =>
-          b.id === selectedBrickId
-            ? { ...b, x: b.x + dx, y: Math.max(0, b.y + dy), z: b.z + dz }
-            : b
-        )
-      );
+      const res = moveBrickWithAutoResolve(bricks, selectedBrickId, dx, dy, dz, {
+        autoReplace: autoReplaceInterference,
+        useCornerBricks: solverOptions.useCornerBricks,
+      });
+      if (!res) return;
+      commitBricks(res.bricks);
+      if (res.replacedBrickCount > 0) {
+        showToast(
+          t.app.toastAutoReplaced(res.replacedBrickCount, res.generatedReplacementCount)
+        );
+      }
     },
-    [bricks, selectedBrickId, commitBricks]
+    [
+      bricks,
+      selectedBrickId,
+      autoReplaceInterference,
+      solverOptions.useCornerBricks,
+      commitBricks,
+      showToast,
+      t,
+    ]
   );
+
+  const handleMoveBrickTo = useCallback(
+    (id: string, x: number, y: number, z: number) => {
+      const res = updateBrickWithAutoResolve(bricks, id, { x, y, z }, {
+        autoReplace: autoReplaceInterference,
+        useCornerBricks: solverOptions.useCornerBricks,
+      });
+      if (!res) return;
+      commitBricks(res.bricks);
+      setSelectedBrickId(id);
+      if (res.replacedBrickCount > 0) {
+        showToast(
+          t.app.toastAutoReplaced(res.replacedBrickCount, res.generatedReplacementCount)
+        );
+      }
+    },
+    [
+      bricks,
+      autoReplaceInterference,
+      solverOptions.useCornerBricks,
+      commitBricks,
+      showToast,
+      t,
+    ]
+  );
+
+  const handleDuplicateSelectedBrick = useCallback(() => {
+    if (!selectedBrickId) return;
+    const res = duplicateBrickSmart(bricks, selectedBrickId, {
+      autoReplace: autoReplaceInterference,
+      useCornerBricks: solverOptions.useCornerBricks,
+    });
+    if (!res) return;
+    commitBricks(res.bricks);
+    setSelectedBrickId(res.targetBrickId);
+    if (res.replacedBrickCount > 0) {
+      showToast(
+        t.app.toastAutoReplaced(res.replacedBrickCount, res.generatedReplacementCount)
+      );
+    } else {
+      showToast(t.app.toastDuplicated);
+    }
+  }, [
+    bricks,
+    selectedBrickId,
+    autoReplaceInterference,
+    solverOptions.useCornerBricks,
+    commitBricks,
+    showToast,
+    t,
+  ]);
+
+  const handleSplitSelectedBrick = useCallback(() => {
+    if (!selectedBrickId) return;
+    const res = splitBrickTo1x1(bricks, selectedBrickId);
+    if (!res) return;
+    commitBricks(res.bricks);
+    setSelectedBrickId(res.newSelectedId);
+    showToast(t.app.toastSplitBrick(res.pieceCount));
+  }, [bricks, selectedBrickId, commitBricks, showToast, t]);
+
+  const handleResolveAllCollisions = useCallback(() => {
+    const res = resolveAllCollisions(bricks, solverOptions.useCornerBricks);
+    if (res.resolvedCount === 0) return;
+    commitBricks(res.bricks);
+    showToast(t.app.toastResolvedCollisions(res.resolvedCount));
+  }, [bricks, solverOptions.useCornerBricks, commitBricks, showToast, t]);
 
   const handleOptimizeLayer = useCallback(
     (layerY: number) => {
@@ -454,6 +632,67 @@ export const App: React.FC = () => {
     }
   }, [assemblySteps, bricks.length, displayModelName, locale, turntableActive, videoResolution, showToast, t]);
 
+  const selectedBrick = useMemo(
+    () => bricks.find((b) => b.id === selectedBrickId) ?? null,
+    [bricks, selectedBrickId]
+  );
+
+  const handleCopySelectedBrick = useCallback(() => {
+    if (!selectedBrick) return;
+    setCopiedBrick({
+      partId: selectedBrick.partId,
+      colorId: selectedBrick.colorId,
+      rotation: selectedBrick.rotation,
+      sourceX: selectedBrick.x,
+      sourceY: selectedBrick.y,
+      sourceZ: selectedBrick.z,
+    });
+    showToast(
+      t.app.toastCopiedBrick(
+        getPartName(selectedBrick.partId, locale),
+        getColorName(selectedBrick.colorId, locale)
+      )
+    );
+  }, [selectedBrick, locale, showToast, t]);
+
+  const handlePasteBrick = useCallback(() => {
+    if (!copiedBrick) return;
+    const anchor = selectedBrick
+      ? { x: selectedBrick.x, y: selectedBrick.y, z: selectedBrick.z }
+      : null;
+    const res = pasteBrickSmart(bricks, copiedBrick, anchor, {
+      autoReplace: autoReplaceInterference,
+      useCornerBricks: solverOptions.useCornerBricks,
+    });
+    commitBricks(res.bricks);
+    setSelectedBrickId(res.targetBrickId);
+    setBrickTool('select');
+    if (res.replacedBrickCount > 0) {
+      showToast(
+        t.app.toastAutoReplaced(res.replacedBrickCount, res.generatedReplacementCount)
+      );
+    } else {
+      showToast(t.app.toastPastedBrick);
+    }
+  }, [
+    copiedBrick,
+    selectedBrick,
+    bricks,
+    autoReplaceInterference,
+    solverOptions.useCornerBricks,
+    commitBricks,
+    showToast,
+    t,
+  ]);
+
+  const handlePlaceCopiedBrick = useCallback(() => {
+    if (!copiedBrick) return;
+    setActivePartId(copiedBrick.partId);
+    setActiveColorId(copiedBrick.colorId);
+    setActiveRotation(copiedBrick.rotation);
+    setBrickTool('add');
+  }, [copiedBrick]);
+
   // Global Keyboard Shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -467,8 +706,31 @@ export const App: React.FC = () => {
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
         e.preventDefault();
         handleRedo();
+      } else if (
+        stage === 'brick' &&
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === 'c' &&
+        selectedBrick &&
+        !window.getSelection()?.toString()
+      ) {
+        e.preventDefault();
+        handleCopySelectedBrick();
+      } else if (
+        stage === 'brick' &&
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === 'v' &&
+        copiedBrick
+      ) {
+        e.preventDefault();
+        handlePasteBrick();
       } else if (stage === 'brick' && e.key.toLowerCase() === 'r') {
-        setActiveRotation((r) => ((r + 1) % 4) as Rotation90);
+        if (brickTool === 'select' && selectedBrick) {
+          handleUpdateBrick(selectedBrick.id, {
+            rotation: (((selectedBrick.rotation + 1) % 4) as Rotation90),
+          });
+        } else {
+          setActiveRotation((r) => ((r + 1) % 4) as Rotation90);
+        }
       } else if (stage === 'brick' && (e.key === 'Delete' || e.key === 'Backspace') && selectedBrickId) {
         e.preventDefault();
         handleDeleteBrick(selectedBrickId);
@@ -485,39 +747,59 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     stage,
+    brickTool,
+    selectedBrick,
     selectedBrickId,
+    copiedBrick,
     handleUndo,
     handleRedo,
+    handleCopySelectedBrick,
+    handlePasteBrick,
+    handleUpdateBrick,
     handleDeleteBrick,
     currentStepIndex,
     assemblySteps.length,
     isPlaying,
   ]);
 
-  const selectedBrick = useMemo(
-    () => bricks.find((b) => b.id === selectedBrickId) ?? null,
-    [bricks, selectedBrickId]
-  );
-
   return (
     <div
       className="app-shell"
       onDragOver={(e) => {
+        const types = Array.from(e.dataTransfer?.types ?? []);
+        if (
+          draggingPart ||
+          types.includes('application/x-nanoblock-part') ||
+          !types.includes('Files')
+        ) {
+          return;
+        }
         e.preventDefault();
         setIsDraggingFile(true);
       }}
       onDragLeave={() => setIsDraggingFile(false)}
       onDrop={(e) => {
-        e.preventDefault();
         setIsDraggingFile(false);
+        const types = Array.from(e.dataTransfer?.types ?? []);
+        if (draggingPart || types.includes('application/x-nanoblock-part')) {
+          return;
+        }
         const f = e.dataTransfer.files?.[0];
-        if (f) handleImportMeshFile(f);
+        if (f) {
+          e.preventDefault();
+          handleImportMeshFile(f);
+        }
       }}
     >
       <HeaderBar
         stage={stage}
         onChangeStage={(next) => {
           setIsPlaying(false);
+          if (next === 'convert' && (stage === 'model' || modelDirty)) {
+            setStage('convert');
+            runConversion();
+            return;
+          }
           setStage(next);
         }}
         modelName={displayModelName}
@@ -539,19 +821,19 @@ export const App: React.FC = () => {
               transformedMesh={transformedMesh}
               editState={editState}
               showWireframe={showWireframe}
-              onChangeEditState={setEditState}
-              onResetEditState={() =>
+              onChangeEditState={(updater) => {
+                setModelDirty(true);
+                setEditState(updater);
+              }}
+              onResetEditState={() => {
+                setModelDirty(true);
                 setEditState(
                   createDefaultModelEditState(
                     sourceMesh.materialSlots[0]?.colorHex ?? '#D7282F'
                   )
-                )
-              }
-              onToggleWireframe={() => setShowWireframe((w) => !w)}
-              onGoToConvert={() => {
-                setStage('convert');
-                runConversion();
+                );
               }}
+              onToggleWireframe={() => setShowWireframe((w) => !w)}
             />
           )}
 
@@ -585,16 +867,37 @@ export const App: React.FC = () => {
               activePartId={activePartId}
               onChangeActivePartId={(id) => {
                 setActivePartId(id);
-                setBrickTool('add');
+                if (brickTool === 'select' && selectedBrickId) {
+                  handleUpdateBrick(selectedBrickId, { partId: id });
+                } else {
+                  setBrickTool('add');
+                }
               }}
               activeColorId={activeColorId}
-              onChangeActiveColorId={setActiveColorId}
+              onChangeActiveColorId={(id) => {
+                setActiveColorId(id);
+                if (brickTool === 'select' && selectedBrickId) {
+                  handleUpdateBrick(selectedBrickId, { colorId: id });
+                }
+              }}
               activeRotation={activeRotation}
               onRotateActive={() => setActiveRotation((r) => ((r + 1) % 4) as Rotation90)}
+              autoReplaceInterference={autoReplaceInterference}
+              onToggleAutoReplace={() => setAutoReplaceInterference((v) => !v)}
+              collisionCount={liveReport.collisionCount}
+              copiedBrick={copiedBrick}
               selectedBrick={selectedBrick}
               onUpdateBrick={handleUpdateBrick}
               onMoveSelectedBrick={handleMoveSelectedBrick}
               onDeleteBrick={handleDeleteBrick}
+              onCopySelectedBrick={handleCopySelectedBrick}
+              onPasteBrick={handlePasteBrick}
+              onPlaceCopiedBrick={handlePlaceCopiedBrick}
+              onStartDragPart={setDraggingPart}
+              onEndDragPart={() => setDraggingPart(null)}
+              onDuplicateSelectedBrick={handleDuplicateSelectedBrick}
+              onSplitSelectedBrick={handleSplitSelectedBrick}
+              onResolveAllCollisions={handleResolveAllCollisions}
               onOptimizeCurrentLayer={handleOptimizeLayer}
               canUndo={pastHistory.length > 0}
               canRedo={futureHistory.length > 0}
@@ -679,8 +982,14 @@ export const App: React.FC = () => {
             activePartId={activePartId}
             activeColorId={activeColorId}
             activeRotation={activeRotation}
+            autoReplaceInterference={autoReplaceInterference}
+            draggingPart={draggingPart}
             onSelectBrick={setSelectedBrickId}
             onAddBrick={handleAddBrick}
+            onMoveBrickTo={handleMoveBrickTo}
+            onDropBrick={handleDropBrick}
+            onDropBrickInvalid={handleDropBrickInvalid}
+            onEndDragPart={() => setDraggingPart(null)}
             onPaintBrick={handlePaintBrick}
             onEyedropperBrick={handleEyedropperBrick}
             onDeleteBrick={handleDeleteBrick}

@@ -53,33 +53,8 @@ export const ConvertPanel: React.FC<ConvertPanelProps> = ({
 
       <div className="panel-section">
         <h3>
-          <ShieldCheck size={14} /> {t.convert.buildabilityTitle}
+          <ShieldCheck size={14} /> {t.convert.basicSettingsTitle}
         </h3>
-
-        <label className="checkbox-row">
-          <input
-            type="checkbox"
-            checked={options.strictBuildability}
-            onChange={(e) =>
-              onChangeOptions((p) => ({ ...p, strictBuildability: e.target.checked }))
-            }
-          />
-          <span>{t.convert.strictBuildability}</span>
-        </label>
-
-        <label className="field-label">
-          <span>{t.convert.overhangSupport}</span>
-          <select
-            value={options.supportMode}
-            onChange={(e) =>
-              onChangeOptions((p) => ({ ...p, supportMode: e.target.value as SupportMode }))
-            }
-          >
-            <option value="clear_pillars">{t.convert.supportClearPillars}</option>
-            <option value="solid_match">{t.convert.supportSolidMatch}</option>
-            <option value="none">{t.convert.supportNone}</option>
-          </select>
-        </label>
 
         <label className="field-label">
           <span>{t.convert.baseplateLabel}</span>
@@ -119,32 +94,6 @@ export const ConvertPanel: React.FC<ConvertPanelProps> = ({
         {options.hollowMode === 'smart_hollow' && (
           <div className="hint-banner">{t.convert.smartHollowHint}</div>
         )}
-
-        <label className="checkbox-row">
-          <input
-            type="checkbox"
-            checked={options.internalColorBridging}
-            onChange={(e) =>
-              onChangeOptions((p) => ({ ...p, internalColorBridging: e.target.checked }))
-            }
-          />
-          <span>{t.convert.internalColorBridging}</span>
-        </label>
-
-        <div className="field-label">
-          <span>{t.convert.simplifyNoiseLabel}</span>
-          <div className="segmented-3">
-            {([0, 1, 2] as const).map((lvl) => (
-              <button
-                key={lvl}
-                className={options.simplifyStrength === lvl ? 'active' : ''}
-                onClick={() => onChangeOptions((p) => ({ ...p, simplifyStrength: lvl }))}
-              >
-                {t.convert.simplifyStrengths[lvl]}
-              </button>
-            ))}
-          </div>
-        </div>
       </div>
 
       <div className="panel-section">
@@ -192,6 +141,76 @@ export const ConvertPanel: React.FC<ConvertPanelProps> = ({
           </label>
         </div>
       </div>
+
+      <details className="panel-accordion">
+        <summary>
+          <span className="accordion-title">{t.convert.advancedSettingsTitle}</span>
+        </summary>
+        <div className="accordion-body">
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={options.strictBuildability}
+              onChange={(e) =>
+                onChangeOptions((p) => ({ ...p, strictBuildability: e.target.checked }))
+              }
+            />
+            <span>{t.convert.strictBuildability}</span>
+          </label>
+
+          <label className="field-label">
+            <span>{t.convert.overhangSupport}</span>
+            <select
+              value={options.supportMode}
+              onChange={(e) =>
+                onChangeOptions((p) => ({ ...p, supportMode: e.target.value as SupportMode }))
+              }
+            >
+              <option value="clear_pillars">{t.convert.supportClearPillars}</option>
+              <option value="solid_match">{t.convert.supportSolidMatch}</option>
+              <option value="none">{t.convert.supportNone}</option>
+            </select>
+          </label>
+
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={options.minimizeSupports !== false}
+              disabled={options.supportMode === 'none'}
+              onChange={(e) =>
+                onChangeOptions((p) => ({ ...p, minimizeSupports: e.target.checked }))
+              }
+            />
+            <span>{t.convert.minimizeSupports}</span>
+          </label>
+
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={options.internalColorBridging}
+              onChange={(e) =>
+                onChangeOptions((p) => ({ ...p, internalColorBridging: e.target.checked }))
+              }
+            />
+            <span>{t.convert.internalColorBridging}</span>
+          </label>
+
+          <div className="field-label">
+            <span>{t.convert.simplifyNoiseLabel}</span>
+            <div className="segmented-3">
+              {([0, 1, 2] as const).map((lvl) => (
+                <button
+                  key={lvl}
+                  className={options.simplifyStrength === lvl ? 'active' : ''}
+                  onClick={() => onChangeOptions((p) => ({ ...p, simplifyStrength: lvl }))}
+                >
+                  {t.convert.simplifyStrengths[lvl]}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </details>
 
       {solveResult && report && (
         <div className="panel-section">

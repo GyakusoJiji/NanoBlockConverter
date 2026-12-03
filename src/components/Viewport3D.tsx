@@ -19,12 +19,19 @@ import {
 import { TransformedMesh } from '../core/mesh/meshTransform';
 import { CropBounds } from '../core/importers/types';
 import { getBrickGeometry } from '../core/render/brickGeometries';
+import { computeBrickOutlineEdges } from '../core/render/brickSelectionOutline';
 import { AssemblyStep, BuildabilityReport, PlacedBrick } from '../core/solver/types';
 import { VideoRenderFrameArgs } from '../core/export/videoExporter';
 import { useI18n } from '../i18n/I18nContext';
 
 export type AppStage = 'model' | 'convert' | 'brick' | 'assembly';
 export type BrickTool = 'select' | 'add' | 'paint' | 'eyedropper' | 'delete';
+
+export interface DraggingPartPayload {
+  partId: string;
+  colorId: string;
+  rotation: Rotation90;
+}
 
 export interface ViewportHandle {
   resetCamera: () => void;
@@ -47,8 +54,14 @@ interface Viewport3DProps {
   activePartId: string;
   activeColorId: string;
   activeRotation: Rotation90;
+  autoReplaceInterference: boolean;
+  draggingPart: DraggingPartPayload | null;
   onSelectBrick: (id: string | null) => void;
   onAddBrick: (x: number, y: number, z: number) => void;
+  onMoveBrickTo: (id: string, x: number, y: number, z: number) => void;
+  onDropBrick: (payload: DraggingPartPayload, x: number, y: number, z: number) => void;
+  onDropBrickInvalid: () => void;
+  onEndDragPart: () => void;
   onPaintBrick: (id: string) => void;
   onEyedropperBrick: (brick: PlacedBrick) => void;
   onDeleteBrick: (id: string) => void;
@@ -218,8 +231,8 @@ export const Viewport3D = React.forwardRef<ViewportHandle, Viewport3DProps>((pro
     controls.maxDistance = 600;
     controls.target.set(0, 20, 0);
 
-    // 3-point studio lighting
-    const hemi = new THREE.HemisphereLight('#e2e8f0', '#1e293b', 0.9);
+    // 3-point studio lighting + upward bounce light so brick undersides stay rich & colored
+    const hemi = new THREE.HemisphereLight('#e2e8f0', '#949494', 0.9);
     scene.add(hemi);
 
     const keyLight = new THREE.DirectionalLight('#ffffff', 1.65);
@@ -243,6 +256,10 @@ export const Viewport3D = React.forwardRef<ViewportHandle, Viewport3DProps>((pro
     const rimLight = new THREE.DirectionalLight('#fde68a', 0.4);
     rimLight.position.set(0, 80, -130);
     scene.add(rimLight);
+
+    const underLight = new THREE.DirectionalLight('#ffffff', 0.85);
+    underLight.position.set(-35, -140, 45);
+    scene.add(underLight);
 
     // Kawada work mat ground plane + 4mm stud grid
     const matPlaneGeo = new THREE.PlaneGeometry(400, 400);
@@ -652,28 +669,129 @@ export const Viewport3D = React.forwardRef<ViewportHandle, Viewport3DProps>((pro
       }
     }
 
-    // Selected Brick highlight wireframe in Brick Editor
+    // Selected Brick yellow frame in Brick Editor (bold 3D perimeter + see-through outline + subtle tint)
     if (!isAssembly && p.selectedBrickId) {
       const sb = allBricks.find((b) => b.id === p.selectedBrickId);
-      if (sb) {
+      if (sb && (p.sliceY === null || sb.y <= p.sliceY)) {
+        const outline = computeBrickOutlineEdges(sb.partId, sb.rotation);
+        const pad = 0.16;
+        const barThickness = 0.28;
+        const baseX = offsetX + sb.x * STUD_PITCH_MM;
+        const baseY = sb.y * LAYER_HEIGHT_MM;
+        const baseZ = offsetZ + sb.z * STUD_PITCH_MM;
+        const yBot = baseY + 0.08;
+        const yTop = baseY + LAYER_HEIGHT_MM - 0.08;
+        const yMid = baseY + LAYER_HEIGHT_MM * 0.5;
+
+        const frameGroup = new THREE.Group();
+        const barMat = new THREE.MeshBasicMaterial({ color: '#fde047' });
+        const linePositions: number[] = [];
+
+        // Slightly expand outer horizontal edge coordinates outward from brick interior
         const spec = getRotatedPartSpec(sb.partId, sb.rotation);
-        const boxGeo = new THREE.BoxGeometry(
-          spec.width * STUD_PITCH_MM + 0.4,
-          LAYER_HEIGHT_MM + STUD_HEIGHT_MM + 0.4,
-          spec.depth * STUD_PITCH_MM + 0.4
+        const cellSet = new Set(spec.cells.map((c) => `${c.dx},${c.dz}`));
+
+        for (const edge of outline.horizontalEdges) {
+          const isAlongX = edge.z0 === edge.z1;
+          let ex0 = edge.x0 * STUD_PITCH_MM;
+          let ez0 = edge.z0 * STUD_PITCH_MM;
+          let ex1 = edge.x1 * STUD_PITCH_MM;
+          let ez1 = edge.z1 * STUD_PITCH_MM;
+
+          if (isAlongX) {
+            const gz = edge.z0;
+            const hasAbove = cellSet.has(`${edge.x0},${gz - 1}`);
+            const outZ = hasAbove ? pad : -pad;
+            ez0 += outZ;
+            ez1 += outZ;
+            ex0 -= pad;
+            ex1 += pad;
+          } else {
+            const gx = edge.x0;
+            const hasLeft = cellSet.has(`${gx - 1},${edge.z0}`);
+            const outX = hasLeft ? pad : -pad;
+            ex0 += outX;
+            ex1 += outX;
+            ez0 -= pad;
+            ez1 += pad;
+          }
+
+          const lenX = Math.max(barThickness, Math.abs(ex1 - ex0) + barThickness);
+          const lenZ = Math.max(barThickness, Math.abs(ez1 - ez0) + barThickness);
+          const midX = baseX + (ex0 + ex1) * 0.5;
+          const midZ = baseZ + (ez0 + ez1) * 0.5;
+
+          for (const yBar of [yBot, yTop]) {
+            const barGeo = new THREE.BoxGeometry(lenX, barThickness, lenZ);
+            const bar = new THREE.Mesh(barGeo, barMat);
+            bar.position.set(midX, yBar, midZ);
+            bar.renderOrder = 10;
+            frameGroup.add(bar);
+          }
+
+          linePositions.push(
+            baseX + ex0, baseY, baseZ + ez0, baseX + ex1, baseY, baseZ + ez1,
+            baseX + ex0, baseY + LAYER_HEIGHT_MM, baseZ + ez0, baseX + ex1, baseY + LAYER_HEIGHT_MM, baseZ + ez1
+          );
+        }
+
+        // Vertical corner pillars & vertical see-through lines
+        for (const corner of outline.cornerVertices) {
+          const emptyNW = cellSet.has(`${corner.x - 1},${corner.z - 1}`) ? 0 : 1;
+          const emptyNE = cellSet.has(`${corner.x},${corner.z - 1}`) ? 0 : 1;
+          const emptySW = cellSet.has(`${corner.x - 1},${corner.z}`) ? 0 : 1;
+          const emptySE = cellSet.has(`${corner.x},${corner.z}`) ? 0 : 1;
+          const dxSign = emptyNE + emptySE - (emptyNW + emptySW);
+          const dzSign = emptySW + emptySE - (emptyNW + emptyNE);
+          const cx = baseX + corner.x * STUD_PITCH_MM + dxSign * pad;
+          const cz = baseZ + corner.z * STUD_PITCH_MM + dzSign * pad;
+
+          const colGeo = new THREE.BoxGeometry(
+            barThickness,
+            LAYER_HEIGHT_MM + barThickness * 0.5,
+            barThickness
+          );
+          const colMesh = new THREE.Mesh(colGeo, barMat);
+          colMesh.position.set(cx, yMid, cz);
+          colMesh.renderOrder = 10;
+          frameGroup.add(colMesh);
+
+          linePositions.push(cx, baseY, cz, cx, baseY + LAYER_HEIGHT_MM, cz);
+        }
+
+        // See-through yellow perimeter lines so hidden edges still read around adjacent bricks
+        const lineGeo = new THREE.BufferGeometry();
+        lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePositions, 3));
+        const xrayLine = new THREE.LineSegments(
+          lineGeo,
+          new THREE.LineBasicMaterial({
+            color: '#facc15',
+            depthTest: false,
+            transparent: true,
+            opacity: 0.65,
+          })
         );
-        const edges = new THREE.EdgesGeometry(boxGeo);
-        boxGeo.dispose();
-        const line = new THREE.LineSegments(
-          edges,
-          new THREE.LineBasicMaterial({ color: '#facc15' })
-        );
-        line.position.set(
-          offsetX + (sb.x + spec.width * 0.5) * STUD_PITCH_MM,
-          sb.y * LAYER_HEIGHT_MM + (LAYER_HEIGHT_MM + STUD_HEIGHT_MM) * 0.5,
-          offsetZ + (sb.z + spec.depth * 0.5) * STUD_PITCH_MM
-        );
-        highlightGroup.add(line);
+        xrayLine.renderOrder = 12;
+        frameGroup.add(xrayLine);
+
+        // Subtle warm yellow highlight tint on the selected brick geometry itself
+        const tintGeo = getBrickGeometry(sb.partId, sb.rotation);
+        const tintMat = new THREE.MeshBasicMaterial({
+          color: '#fde047',
+          transparent: true,
+          opacity: 0.16,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+        });
+        const tintMesh = new THREE.Mesh(tintGeo, tintMat);
+        tintMesh.userData.cachedGeo = true;
+        tintMesh.position.set(baseX, baseY, baseZ);
+        tintMesh.renderOrder = 9;
+        frameGroup.add(tintMesh);
+
+        highlightGroup.add(frameGroup);
       }
     }
   };
@@ -699,18 +817,21 @@ export const Viewport3D = React.forwardRef<ViewportHandle, Viewport3DProps>((pro
     props.dimPrevious,
   ]);
 
-  // Clear ghost when leaving add tool or brick stage
+  // Clear ghost & cursor when leaving add tool / drag / brick stage
   useEffect(() => {
     const gg = ghostGroupRef.current;
-    if (!gg) return;
-    if (props.stage !== 'brick' || props.brickTool !== 'add') {
+    if (gg && (props.stage !== 'brick' || (props.brickTool !== 'add' && !props.draggingPart))) {
       while (gg.children.length > 0) {
         const c = gg.children[0];
         gg.remove(c);
         disposeObject3D(c);
       }
     }
-  }, [props.stage, props.brickTool]);
+    const dom = rendererRef.current?.domElement;
+    if (dom && (props.stage !== 'brick' || props.brickTool !== 'select')) {
+      dom.style.cursor = '';
+    }
+  }, [props.stage, props.brickTool, props.draggingPart]);
 
   // Helper to compute brick world X/Z offset cleanly
   const getGridOriginOffset = () => {
@@ -745,7 +866,22 @@ export const Viewport3D = React.forwardRef<ViewportHandle, Viewport3DProps>((pro
     let downY = 0;
     let pendingAddCoord: { x: number; y: number; z: number; valid: boolean } | null = null;
 
-    const getPickResult = (clientX: number, clientY: number) => {
+    interface ActiveBrickDrag {
+      brick: PlacedBrick;
+      grabDx: number;
+      grabDz: number;
+      active: boolean;
+      otherOcc: Set<string>;
+      otherStuds: Set<string>;
+      target: { x: number; y: number; z: number; valid: boolean } | null;
+    }
+    let dragBrickState: ActiveBrickDrag | null = null;
+
+    const getPickResult = (
+      clientX: number,
+      clientY: number,
+      excludeBrickId?: string
+    ) => {
       const rect = dom.getBoundingClientRect();
       pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
@@ -753,11 +889,10 @@ export const Viewport3D = React.forwardRef<ViewportHandle, Viewport3DProps>((pro
 
       const pickables = Array.from(instancePickMapRef.current.keys());
       const hits = raycaster.intersectObjects(pickables, false);
-      if (hits.length > 0) {
-        const hit = hits[0];
+      for (const hit of hits) {
         const batch = instancePickMapRef.current.get(hit.object);
         const brick = batch && hit.instanceId !== undefined ? batch[hit.instanceId] : undefined;
-        if (brick) {
+        if (brick && brick.id !== excludeBrickId) {
           return { brick, point: hit.point, normal: hit.face?.normal ?? new THREE.Vector3(0, 1, 0) };
         }
       }
@@ -768,7 +903,7 @@ export const Viewport3D = React.forwardRef<ViewportHandle, Viewport3DProps>((pro
       return null;
     };
 
-    const updateGhostPreview = (clientX: number, clientY: number) => {
+    const clearGhost = () => {
       const gg = ghostGroupRef.current;
       if (!gg) return;
       while (gg.children.length > 0) {
@@ -777,9 +912,46 @@ export const Viewport3D = React.forwardRef<ViewportHandle, Viewport3DProps>((pro
         disposeObject3D(c);
       }
       pendingAddCoord = null;
+    };
+
+    const showGhostMesh = (
+      partId: string,
+      rotation: Rotation90,
+      gx: number,
+      gy: number,
+      gz: number,
+      valid: boolean,
+      collision: boolean,
+      offsetX: number,
+      offsetZ: number
+    ) => {
+      const ghostColor = !valid ? '#ef4444' : collision ? '#f59e0b' : '#22c55e';
+      const geo = getBrickGeometry(partId, rotation);
+      const mat = new THREE.MeshStandardMaterial({
+        color: ghostColor,
+        transparent: true,
+        opacity: 0.62,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.userData.cachedGeo = true;
+      mesh.position.set(
+        offsetX + gx * STUD_PITCH_MM,
+        gy * LAYER_HEIGHT_MM,
+        offsetZ + gz * STUD_PITCH_MM
+      );
+      ghostGroupRef.current?.add(mesh);
+    };
+
+    const updateGhostPreview = (
+      clientX: number,
+      clientY: number,
+      overridePart?: DraggingPartPayload | null
+    ) => {
+      clearGhost();
 
       const p = propsRef.current;
-      if (p.stage !== 'brick' || p.brickTool !== 'add') return;
+      if (p.stage !== 'brick' || (p.brickTool !== 'add' && !overridePart)) return;
 
       const pick = getPickResult(clientX, clientY);
       if (!pick) return;
@@ -790,8 +962,11 @@ export const Viewport3D = React.forwardRef<ViewportHandle, Viewport3DProps>((pro
       const gy = Math.max(0, Math.floor(targetPt.y / LAYER_HEIGHT_MM));
       const gz = Math.floor((targetPt.z - offsetZ) / STUD_PITCH_MM);
 
+      const previewPartId = overridePart?.partId ?? p.activePartId;
+      const previewRotation = overridePart?.rotation ?? p.activeRotation;
+
       // Check collision & stud support
-      const spec = getRotatedPartSpec(p.activePartId, p.activeRotation);
+      const spec = getRotatedPartSpec(previewPartId, previewRotation);
       const occ = occupancySetRef.current;
       const studs = studSetRef.current;
       let collision = false;
@@ -807,38 +982,169 @@ export const Viewport3D = React.forwardRef<ViewportHandle, Viewport3DProps>((pro
           hasSupport = true;
         }
       }
-      const valid = !collision && hasSupport;
+      const valid = hasSupport && (!collision || p.autoReplaceInterference);
       pendingAddCoord = { x: gx, y: gy, z: gz, valid };
-
-      const geo = getBrickGeometry(p.activePartId, p.activeRotation);
-      const mat = new THREE.MeshStandardMaterial({
-        color: valid ? '#22c55e' : '#ef4444',
-        transparent: true,
-        opacity: 0.62,
-        depthWrite: false,
-      });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.userData.cachedGeo = true;
-      mesh.position.set(
-        offsetX + gx * STUD_PITCH_MM,
-        gy * LAYER_HEIGHT_MM,
-        offsetZ + gz * STUD_PITCH_MM
+      showGhostMesh(
+        previewPartId,
+        previewRotation,
+        gx,
+        gy,
+        gz,
+        valid,
+        collision,
+        offsetX,
+        offsetZ
       );
-      gg.add(mesh);
+    };
+
+    const updateBrickDragPreview = (clientX: number, clientY: number, drag: ActiveBrickDrag) => {
+      clearGhost();
+      drag.target = null;
+
+      const p = propsRef.current;
+      const pick = getPickResult(clientX, clientY, drag.brick.id);
+      if (!pick) return;
+
+      const { offsetX, offsetZ } = getGridOriginOffset();
+      const spec = getRotatedPartSpec(drag.brick.partId, drag.brick.rotation);
+      const targetPt = pick.point.clone().addScaledVector(pick.normal, 0.5);
+      const cellX = Math.floor((targetPt.x - offsetX) / STUD_PITCH_MM);
+      const gy = Math.max(0, Math.floor(targetPt.y / LAYER_HEIGHT_MM));
+      const cellZ = Math.floor((targetPt.z - offsetZ) / STUD_PITCH_MM);
+
+      let gx = cellX - drag.grabDx;
+      let gz = cellZ - drag.grabDz;
+      if (Math.abs(pick.normal.y) <= 0.5) {
+        if (pick.normal.x > 0.5) gx = cellX;
+        else if (pick.normal.x < -0.5) gx = cellX - (spec.width - 1);
+        if (pick.normal.z > 0.5) gz = cellZ;
+        else if (pick.normal.z < -0.5) gz = cellZ - (spec.depth - 1);
+      }
+
+      let collision = false;
+      let hasSupport = gy === 0;
+      for (const c of spec.cells) {
+        const cx = gx + c.dx;
+        const cz = gz + c.dz;
+        if (drag.otherOcc.has(`${cx},${gy},${cz}`)) {
+          collision = true;
+        }
+        if (gy > 0 && drag.otherStuds.has(`${cx},${gy - 1},${cz}`)) {
+          hasSupport = true;
+        }
+      }
+
+      const valid = hasSupport && (!collision || p.autoReplaceInterference);
+      drag.target = { x: gx, y: gy, z: gz, valid };
+      showGhostMesh(
+        drag.brick.partId,
+        drag.brick.rotation,
+        gx,
+        gy,
+        gz,
+        valid,
+        collision,
+        offsetX,
+        offsetZ
+      );
+    };
+
+    const finishBrickDrag = (commitMove: boolean) => {
+      if (!dragBrickState) return;
+      const drag = dragBrickState;
+      dragBrickState = null;
+      if (controlsRef.current) controlsRef.current.enabled = true;
+      dom.style.cursor = '';
+      clearGhost();
+
+      if (commitMove && drag.active && drag.target) {
+        const { x, y, z, valid } = drag.target;
+        if (x !== drag.brick.x || y !== drag.brick.y || z !== drag.brick.z) {
+          if (valid) {
+            propsRef.current.onMoveBrickTo(drag.brick.id, x, y, z);
+          } else {
+            propsRef.current.onDropBrickInvalid();
+          }
+        }
+      }
     };
 
     const onPointerDown = (e: PointerEvent) => {
       downX = e.clientX;
       downY = e.clientY;
+      if (e.button !== 0) return;
+
+      const p = propsRef.current;
+      if (p.stage === 'brick' && p.brickTool === 'select') {
+        const pick = getPickResult(e.clientX, e.clientY);
+        if (pick?.brick && (pick.brick.id === p.selectedBrickId || e.shiftKey)) {
+          const brick = pick.brick;
+          if (e.shiftKey && brick.id !== p.selectedBrickId) {
+            p.onSelectBrick(brick.id);
+          }
+          const { offsetX, offsetZ } = getGridOriginOffset();
+          const spec = getRotatedPartSpec(brick.partId, brick.rotation);
+          const clickCellX = Math.floor(
+            (pick.point.x - pick.normal.x * 0.2 - offsetX) / STUD_PITCH_MM
+          );
+          const clickCellZ = Math.floor(
+            (pick.point.z - pick.normal.z * 0.2 - offsetZ) / STUD_PITCH_MM
+          );
+          const grabDx = Math.max(0, Math.min(spec.width - 1, clickCellX - brick.x));
+          const grabDz = Math.max(0, Math.min(spec.depth - 1, clickCellZ - brick.z));
+
+          const otherOcc = new Set<string>();
+          const otherStuds = new Set<string>();
+          for (const b of p.bricks) {
+            if (b.id === brick.id) continue;
+            for (const c of getBrickOccupiedCells(b)) otherOcc.add(`${c.x},${c.y},${c.z}`);
+            for (const s of getBrickStudCells(b)) otherStuds.add(`${s.x},${s.y},${s.z}`);
+          }
+
+          dragBrickState = {
+            brick,
+            grabDx,
+            grabDz,
+            active: false,
+            otherOcc,
+            otherStuds,
+            target: null,
+          };
+          if (controlsRef.current) controlsRef.current.enabled = false;
+          dom.style.cursor = 'grabbing';
+        }
+      }
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (propsRef.current.stage === 'brick' && propsRef.current.brickTool === 'add') {
+      const p = propsRef.current;
+      if (dragBrickState) {
+        if (!dragBrickState.active && Math.hypot(e.clientX - downX, e.clientY - downY) > 4) {
+          dragBrickState.active = true;
+        }
+        if (dragBrickState.active) {
+          updateBrickDragPreview(e.clientX, e.clientY, dragBrickState);
+        }
+        return;
+      }
+
+      if (p.stage === 'brick' && p.brickTool === 'add') {
         updateGhostPreview(e.clientX, e.clientY);
+      } else if (p.stage === 'brick' && p.brickTool === 'select' && p.selectedBrickId) {
+        const pick = getPickResult(e.clientX, e.clientY);
+        dom.style.cursor = pick?.brick?.id === p.selectedBrickId ? 'grab' : '';
+      } else if (dom.style.cursor) {
+        dom.style.cursor = '';
       }
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      if (dragBrickState) {
+        const wasActiveDrag = dragBrickState.active;
+        finishBrickDrag(true);
+        if (wasActiveDrag) return;
+      }
+
       if (e.button !== 0) return;
       const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
       if (dist > 5) return; // Was an orbit camera drag
@@ -866,13 +1172,80 @@ export const Viewport3D = React.forwardRef<ViewportHandle, Viewport3DProps>((pro
       else if (p.brickTool === 'eyedropper') p.onEyedropperBrick(pick.brick);
     };
 
+    const onWindowPointerUp = () => {
+      if (dragBrickState) {
+        finishBrickDrag(true);
+      }
+    };
+    const onPointerCancel = () => finishBrickDrag(false);
+
+    const onDragOver = (e: DragEvent) => {
+      const p = propsRef.current;
+      if (p.stage !== 'brick') return;
+      const hasMime = Boolean(
+        e.dataTransfer && Array.from(e.dataTransfer.types).includes('application/x-nanoblock-part')
+      );
+      if (!p.draggingPart && !hasMime) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+      updateGhostPreview(e.clientX, e.clientY, p.draggingPart);
+    };
+
+    const onDragLeave = () => {
+      if (propsRef.current.draggingPart) {
+        clearGhost();
+      }
+    };
+
+    const onDrop = (e: DragEvent) => {
+      const p = propsRef.current;
+      if (p.stage !== 'brick') return;
+      let payload = p.draggingPart;
+      if (!payload && e.dataTransfer) {
+        const raw = e.dataTransfer.getData('application/x-nanoblock-part');
+        if (raw) {
+          try {
+            payload = JSON.parse(raw) as DraggingPartPayload;
+          } catch {
+            payload = null;
+          }
+        }
+      }
+      if (!payload) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+      updateGhostPreview(e.clientX, e.clientY, payload);
+      if (pendingAddCoord && pendingAddCoord.valid) {
+        p.onDropBrick(payload, pendingAddCoord.x, pendingAddCoord.y, pendingAddCoord.z);
+      } else {
+        p.onDropBrickInvalid();
+      }
+      clearGhost();
+      p.onEndDragPart();
+    };
+
     dom.addEventListener('pointerdown', onPointerDown);
     dom.addEventListener('pointermove', onPointerMove);
     dom.addEventListener('pointerup', onPointerUp);
+    dom.addEventListener('pointercancel', onPointerCancel);
+    window.addEventListener('pointerup', onWindowPointerUp);
+    window.addEventListener('blur', onPointerCancel);
+    dom.addEventListener('dragover', onDragOver);
+    dom.addEventListener('dragleave', onDragLeave);
+    dom.addEventListener('drop', onDrop);
     return () => {
+      finishBrickDrag(false);
       dom.removeEventListener('pointerdown', onPointerDown);
       dom.removeEventListener('pointermove', onPointerMove);
       dom.removeEventListener('pointerup', onPointerUp);
+      dom.removeEventListener('pointercancel', onPointerCancel);
+      window.removeEventListener('pointerup', onWindowPointerUp);
+      window.removeEventListener('blur', onPointerCancel);
+      dom.removeEventListener('dragover', onDragOver);
+      dom.removeEventListener('dragleave', onDragLeave);
+      dom.removeEventListener('drop', onDrop);
     };
   }, []);
 
@@ -941,7 +1314,12 @@ export const Viewport3D = React.forwardRef<ViewportHandle, Viewport3DProps>((pro
   }));
 
   return (
-    <div ref={containerRef} className="viewport-canvas-wrap">
+    <div
+      ref={containerRef}
+      className={`viewport-canvas-wrap ${
+        props.stage === 'brick' && props.draggingPart ? 'drag-active' : ''
+      }`}
+    >
       <div className="viewport-camera-bar">
         <button onClick={() => setCameraView('iso')} title={t.viewport.isoTitle}>{t.viewport.iso}</button>
         <button onClick={() => setCameraView('front')} title={t.viewport.frontTitle}>{t.viewport.front}</button>

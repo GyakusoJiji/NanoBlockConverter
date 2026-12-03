@@ -24,6 +24,13 @@ export interface Translations {
     toastProjectLoadError: (msg: string) => string;
     toastEyedropper: (partId: string, colorId: string) => string;
     toastOptimizeLayer: (layerNum: number) => string;
+    toastAutoReplaced: (replaced: number, generated: number) => string;
+    toastSplitBrick: (count: number) => string;
+    toastDuplicated: string;
+    toastCopiedBrick: (partName: string, colorName: string) => string;
+    toastPastedBrick: string;
+    toastDropUnsupported: string;
+    toastResolvedCollisions: (count: number) => string;
     toastResetBricks: string;
     toastEnableBaseplate: (bp: BaseplateOption) => string;
     toastVideoInit: string;
@@ -46,6 +53,9 @@ export interface Translations {
     loadTitle: string;
     catalog: string;
     catalogTitle: string;
+    projectMenu: string;
+    samplesGroupLabel: string;
+    projectGroupLabel: string;
     languageToggleAria: string;
     langModeLabel: string;
   };
@@ -96,12 +106,15 @@ export interface Translations {
     presetStarter12: string;
     presetStandard27: string;
     presetAll33: string;
+    basicSettingsTitle: string;
+    advancedSettingsTitle: string;
     buildabilityTitle: string;
     strictBuildability: string;
     overhangSupport: string;
     supportClearPillars: string;
     supportSolidMatch: string;
     supportNone: string;
+    minimizeSupports: string;
     baseplateLabel: string;
     baseplateNone: string;
     baseplate10x10: string;
@@ -146,17 +159,35 @@ export interface Translations {
     toolPaint: string;
     toolEyedropper: string;
     toolDelete: string;
+    autoReplaceLabel: string;
+    resolveCollisionsBtn: (count: number) => string;
     addHintBefore: string;
     addHintKey: string;
     addHintAfter: (deg: number) => string;
+    addHintAutoReplaceBefore: string;
+    addHintAutoReplaceAfter: (deg: number) => string;
     selectedBrickTitle: string;
     deleteBtn: string;
     selectedMeta: (x: number, layer: number, z: number, deg: number) => string;
+    partTypeSelectLabel: string;
+    quickVariantsLabel: string;
     rotate90: string;
     applyColor: string;
     replacePart: string;
+    duplicateBtn: string;
+    copyBtn: string;
+    copyTitle: string;
+    pasteBtn: string;
+    pasteTitle: string;
+    placePasteBtn: string;
+    placePasteTitle: string;
+    clipboardLabel: string;
+    splitBtn: string;
     nudgeLabel: string;
+    nudgeDownY: string;
+    nudgeUpY: string;
     partSelectorTitle: string;
+    liveSelectPartHint: string;
     rotateActiveTitle: string;
     catBasic: string;
     catCorner: string;
@@ -165,6 +196,21 @@ export interface Translations {
     catFlat: string;
     catSpecial: string;
     blockColorTitle: string;
+    liveSelectColorHint: string;
+    tabShape: string;
+    tabColor: string;
+    selectEmptyTitle: string;
+    selectEmptyDesc: string;
+    shortcutRotate: string;
+    shortcutDelete: string;
+    shortcutUndo: string;
+    shortcutCopyPaste: string;
+    dragToPlaceHint: string;
+    eyedropperDesc: string;
+    deleteDesc: string;
+    armedPartLabel: string;
+    slicerCompactLabel: string;
+    optimizeLayerShort: (layerNum: number) => string;
     slicerTitle: string;
     xrayTitle: string;
     xrayBtn: string;
@@ -250,9 +296,9 @@ export interface Translations {
 const JA: Translations = {
   app: {
     pageTitle: 'NanoBlockConverter — STL / 3MF ナノブロック変換＆組立アニメ出力',
-    hudModel: 'STL / 3MF 元モデル編集中 — サイズや向き・簡素化を調整して変換してください',
+    hudModel: 'STL / 3MF 元モデル編集中 — 調整後、上部の「2. ナノブロック変換」を押すと変換されます',
     hudConvert: 'ドラッグで3D回転 / ホイール拡大 — 実物ナノブロック規格 (4×4×3.2mm) で変換中',
-    hudBrick: '左クリック: ツール操作 / 右ドラッグ: 平行移動 / Rキー: 回転 / Ctrl+Z: 戻す',
+    hudBrick: 'クリック: 選択 / 選択ブロックをドラッグ: 移動 / 右ドラッグ: 平行移動 / R: 回転 / Ctrl+Z: 戻す',
     hudAssemblyEmpty: '組立ステップ',
     hudAssemblyBaseplate: 'ベースプレート設置',
     hudAssemblyStep: (s, t, detail) => `STEP ${s} / ${t} — ${detail}`,
@@ -268,6 +314,15 @@ const JA: Translations = {
     toastProjectLoadError: (msg) => `プロジェクト読込エラー: ${msg}`,
     toastEyedropper: (partId, colorId) => `スポイト取得: ${partId} / ${colorId}`,
     toastOptimizeLayer: (l) => `第 ${l} 段のブロック統合を最適化しました`,
+    toastAutoReplaced: (replaced, generated) =>
+      `干渉ブロック ${replaced} 個を自動置換しました (再配置 ${generated} 個)`,
+    toastSplitBrick: (count) => `ブロックを ${count} 個の 1×1 に分解しました`,
+    toastDuplicated: 'ブロックを複製しました',
+    toastCopiedBrick: (partName, colorName) =>
+      `コピー: ${partName} (${colorName}) — Ctrl+Vで貼付`,
+    toastPastedBrick: 'ブロックを貼り付けました',
+    toastDropUnsupported: '配置できません: 1段目または下のポッチの上へドロップしてください',
+    toastResolvedCollisions: (count) => `${count} 箇所のブロック干渉を自動解消しました`,
     toastResetBricks: '変換直後の状態にリセットしました',
     toastEnableBaseplate: (bp) => `ベースプレート (${bp}) を有効にしました`,
     toastVideoInit: '動画エンコーダを初期化中...',
@@ -290,6 +345,9 @@ const JA: Translations = {
     loadTitle: '保存したプロジェクトJSONを読み込む',
     catalog: 'パーツ図鑑',
     catalogTitle: 'カワダ ナノブロックパーツ規格図鑑',
+    projectMenu: 'プロジェクト',
+    samplesGroupLabel: 'サンプルモデル',
+    projectGroupLabel: 'プロジェクトデータ (JSON)',
     languageToggleAria: '表示言語を切り替え (Japanese / English)',
     langModeLabel: 'Japanese',
   },
@@ -340,12 +398,15 @@ const JA: Translations = {
     presetStarter12: '基本12色',
     presetStandard27: '標準27色',
     presetAll33: '全33色(クリア)',
+    basicSettingsTitle: '基本設定・パーツ構成',
+    advancedSettingsTitle: '詳細設定（構造補強・ノイズ除去）',
     buildabilityTitle: '実物組立保証・構造設定',
     strictBuildability: '実物組立性を厳格保証（宙浮きゼロ）',
     overhangSupport: 'オーバーハング補強方式',
     supportClearPillars: '透明クリア柱で目立たず補強（推奨）',
     supportSolidMatch: '本体同色ブロックで補強',
     supportNone: '自動補強なし（警告のみ表示）',
+    minimizeSupports: '透明サポートを最小化（実ブロック橋渡し優先）',
     baseplateLabel: '土台ベースプレート',
     baseplateNone: 'なし（モデル底面で自立）',
     baseplate10x10: '10×10 ベースプレート (40×40mm)',
@@ -390,17 +451,35 @@ const JA: Translations = {
     toolPaint: '色塗り',
     toolEyedropper: 'スポイト',
     toolDelete: '削除',
+    autoReplaceLabel: '干渉ブロックを自動置換',
+    resolveCollisionsBtn: (count) => `干渉を一括解消 (${count}箇所)`,
     addHintBefore: '緑ゴースト＝配置可能 ／ 赤＝重なり・支えなし。',
     addHintKey: 'Rキー',
     addHintAfter: (deg) => `で回転 (${deg}°)`,
+    addHintAutoReplaceBefore: '緑＝空き ／ 黄＝干渉を自動置換 ／ 赤＝支えなし。',
+    addHintAutoReplaceAfter: (deg) => `で回転 (${deg}°)`,
     selectedBrickTitle: '選択中のブロック',
     deleteBtn: '削除',
     selectedMeta: (x, layer, z, deg) => `位置 (${x}, ${layer}段, ${z}) ・ 回転 ${deg}°`,
+    partTypeSelectLabel: 'ブロック形状を変更',
+    quickVariantsLabel: '同サイズ候補:',
     rotate90: '90°回転',
     applyColor: '選択色に変更',
     replacePart: '形状置換',
+    duplicateBtn: '複製',
+    copyBtn: 'コピー',
+    copyTitle: '選択ブロックをコピー (Ctrl+C)',
+    pasteBtn: '貼付',
+    pasteTitle: 'コピーしたブロックを貼付 (Ctrl+V)',
+    placePasteBtn: '3D配置',
+    placePasteTitle: 'コピーしたブロックを追加ツールで任意位置に配置',
+    clipboardLabel: 'コピー中:',
+    splitBtn: '1×1に分解',
     nudgeLabel: '位置微調整:',
+    nudgeDownY: '-Y (1段下)',
+    nudgeUpY: '+Y (1段上)',
     partSelectorTitle: 'パーツ選択',
+    liveSelectPartHint: '選択中に即反映',
     rotateActiveTitle: '配置向きを90°回転 (R)',
     catBasic: '基本',
     catCorner: 'L字',
@@ -409,6 +488,21 @@ const JA: Translations = {
     catFlat: 'フラット',
     catSpecial: 'ニコイチ',
     blockColorTitle: 'ブロックカラー',
+    liveSelectColorHint: 'クリックで即着色',
+    tabShape: '形状',
+    tabColor: 'カラー',
+    selectEmptyTitle: 'ブロックを選択して編集',
+    selectEmptyDesc: '3Dビュー上のブロックをクリックで選択し、黄色枠のブロックをドラッグすると位置移動できます（Shift+ドラッグで直接移動も可）。',
+    shortcutRotate: 'R: 回転',
+    shortcutDelete: 'Del: 削除',
+    shortcutUndo: 'Ctrl+Z: 戻す',
+    shortcutCopyPaste: 'Ctrl+C/V: コピペ',
+    dragToPlaceHint: 'パーツを中央の3Dモデルへドラッグ＆ドロップで直接配置できます',
+    eyedropperDesc: '3Dビュー上のブロックをクリックすると、その形状・色・向きをコピーして「追加」モードに切り替えます。',
+    deleteDesc: '3Dビュー上のブロックをクリックすると即座に削除します（Ctrl+Zで取り消し可能）。',
+    armedPartLabel: '配置するパーツ',
+    slicerCompactLabel: '段スライサー',
+    optimizeLayerShort: (layerNum) => `第${layerNum}段を最適化`,
     slicerTitle: '段スライサー・X線診断',
     xrayTitle: '宙浮き・片持ち・弱接合を色分け可視化',
     xrayBtn: 'X線診断',
@@ -496,9 +590,9 @@ const JA: Translations = {
 const EN: Translations = {
   app: {
     pageTitle: 'NanoBlockConverter — STL / 3MF to NanoBlock & Assembly Animation',
-    hudModel: 'Editing Source STL / 3MF — Adjust size, orientation, and simplification, then convert',
+    hudModel: 'Editing Source STL / 3MF — Adjust settings, then click "2. Convert" above to convert',
     hudConvert: 'Drag to orbit / Scroll to zoom — Converting to Kawada NanoBlock spec (4×4×3.2mm)',
-    hudBrick: 'Left-click: Apply tool / Right-drag: Pan / R: Rotate / Ctrl+Z: Undo',
+    hudBrick: 'Click: Select / Drag selected brick: Move / Right-drag: Pan / R: Rotate / Ctrl+Z: Undo',
     hudAssemblyEmpty: 'Assembly Steps',
     hudAssemblyBaseplate: 'Place Baseplate',
     hudAssemblyStep: (s, t, detail) => `STEP ${s} / ${t} — ${detail}`,
@@ -514,6 +608,15 @@ const EN: Translations = {
     toastProjectLoadError: (msg) => `Failed to load project: ${msg}`,
     toastEyedropper: (partId, colorId) => `Picked: ${partId} / ${colorId}`,
     toastOptimizeLayer: (l) => `Optimized Layer ${l} brick merging`,
+    toastAutoReplaced: (replaced, generated) =>
+      `Auto-replaced ${replaced} interfering brick(s) (${generated} refitted)`,
+    toastSplitBrick: (count) => `Split brick into ${count} × 1×1 pieces`,
+    toastDuplicated: 'Duplicated selected brick',
+    toastCopiedBrick: (partName, colorName) =>
+      `Copied: ${partName} (${colorName}) — Ctrl+V to paste`,
+    toastPastedBrick: 'Pasted brick',
+    toastDropUnsupported: 'Cannot place here: drop onto layer 1 or a supporting stud below',
+    toastResolvedCollisions: (count) => `Resolved ${count} overlapping brick collision(s)`,
     toastResetBricks: 'Reset to converted bricks',
     toastEnableBaseplate: (bp) => `Enabled baseplate (${bp})`,
     toastVideoInit: 'Initializing video encoder...',
@@ -536,6 +639,9 @@ const EN: Translations = {
     loadTitle: 'Load a saved project JSON',
     catalog: 'Parts Guide',
     catalogTitle: 'Kawada NanoBlock Official Parts & Specs Guide',
+    projectMenu: 'Project',
+    samplesGroupLabel: 'Sample Models',
+    projectGroupLabel: 'Project File (JSON)',
     languageToggleAria: 'Switch language (Japanese / English)',
     langModeLabel: 'English',
   },
@@ -586,12 +692,15 @@ const EN: Translations = {
     presetStarter12: 'Starter 12',
     presetStandard27: 'Standard 27',
     presetAll33: 'All 33 (Clear)',
+    basicSettingsTitle: 'Core Settings & Parts',
+    advancedSettingsTitle: 'Advanced (Supports & Smoothing)',
     buildabilityTitle: 'Buildability & Structure',
     strictBuildability: 'Strict buildability guarantee (zero floating)',
     overhangSupport: 'Overhang Support Mode',
     supportClearPillars: 'Clear translucent pillars (Recommended)',
     supportSolidMatch: 'Color-matched solid bricks',
     supportNone: 'No auto-support (warnings only)',
+    minimizeSupports: 'Minimize clear supports (prefer model-brick bridging)',
     baseplateLabel: 'Baseplate',
     baseplateNone: 'None (free-standing)',
     baseplate10x10: '10×10 Baseplate (40×40mm)',
@@ -636,17 +745,35 @@ const EN: Translations = {
     toolPaint: 'Paint',
     toolEyedropper: 'Pick',
     toolDelete: 'Delete',
+    autoReplaceLabel: 'Auto-replace interfering bricks',
+    resolveCollisionsBtn: (count) => `Resolve Overlaps (${count})`,
     addHintBefore: 'Green ghost = Valid / Red = Overlap or unsupported. Press ',
     addHintKey: 'R',
     addHintAfter: (deg) => ` to rotate (${deg}°)`,
+    addHintAutoReplaceBefore: 'Green = Free / Amber = Auto-replace overlap / Red = Unsupported. Press ',
+    addHintAutoReplaceAfter: (deg) => ` to rotate (${deg}°)`,
     selectedBrickTitle: 'Selected Brick',
     deleteBtn: 'Delete',
     selectedMeta: (x, layer, z, deg) => `Pos (${x}, Layer ${layer}, ${z}) · Rot ${deg}°`,
+    partTypeSelectLabel: 'Change Part Type',
+    quickVariantsLabel: 'Quick swap:',
     rotate90: 'Rotate 90°',
     applyColor: 'Apply Color',
     replacePart: 'Replace Shape',
+    duplicateBtn: 'Duplicate',
+    copyBtn: 'Copy',
+    copyTitle: 'Copy selected brick (Ctrl+C)',
+    pasteBtn: 'Paste',
+    pasteTitle: 'Paste copied brick (Ctrl+V)',
+    placePasteBtn: 'Place',
+    placePasteTitle: 'Switch to Add tool with copied brick',
+    clipboardLabel: 'Copied:',
+    splitBtn: 'Split 1×1',
     nudgeLabel: 'Nudge:',
+    nudgeDownY: '-Y (Layer Down)',
+    nudgeUpY: '+Y (Layer Up)',
     partSelectorTitle: 'Part Selector',
+    liveSelectPartHint: 'Applies to selected',
     rotateActiveTitle: 'Rotate placement 90° (R)',
     catBasic: 'Basic',
     catCorner: 'Corner',
@@ -655,6 +782,21 @@ const EN: Translations = {
     catFlat: 'Flat',
     catSpecial: 'Offset',
     blockColorTitle: 'Brick Color',
+    liveSelectColorHint: 'Click to recolor',
+    tabShape: 'Shape',
+    tabColor: 'Color',
+    selectEmptyTitle: 'Select a Brick to Edit',
+    selectEmptyDesc: 'Click any brick to select it, then drag the yellow-framed brick in 3D to move it (or Shift+drag any brick directly).',
+    shortcutRotate: 'R: Rotate',
+    shortcutDelete: 'Del: Delete',
+    shortcutUndo: 'Ctrl+Z: Undo',
+    shortcutCopyPaste: 'Ctrl+C/V: Copy/Paste',
+    dragToPlaceHint: 'Drag & drop any part onto the 3D model to place it directly',
+    eyedropperDesc: 'Click any brick in the 3D view to sample its part type, color, and rotation into Add mode.',
+    deleteDesc: 'Click any brick in the 3D view to remove it immediately (undoable with Ctrl+Z).',
+    armedPartLabel: 'Brick to Place',
+    slicerCompactLabel: 'Layer Slicer',
+    optimizeLayerShort: (layerNum) => `Merge Layer ${layerNum}`,
     slicerTitle: 'Layer Slicer & X-Ray',
     xrayTitle: 'Color-highlight floating, cantilevered, and weak joints',
     xrayBtn: 'X-Ray',

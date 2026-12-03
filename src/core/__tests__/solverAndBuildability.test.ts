@@ -11,6 +11,40 @@ import { createDefaultSolverOptions, PlacedBrick } from '../solver/types';
 import { voxelizeMesh } from '../solver/voxelizer';
 import { normalizeMeshToOriginAndFloor } from '../importers/stlParser';
 
+function createBoxesMesh(
+  boxes: Array<{ minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number }>
+): ImportedMeshData {
+  const coords: number[] = [];
+  const pushQuad = (
+    ax: number, ay: number, az: number,
+    bx: number, by: number, bz: number,
+    cx: number, cy: number, cz: number,
+    dx: number, dy: number, dz_: number
+  ) => {
+    coords.push(ax, ay, az, bx, by, bz, cx, cy, cz, ax, ay, az, cx, cy, cz, dx, dy, dz_);
+  };
+  for (const b of boxes) {
+    const { minX: x0, maxX: x1, minY: y0, maxY: y1, minZ: z0, maxZ: z1 } = b;
+    pushQuad(x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1);
+    pushQuad(x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0);
+    pushQuad(x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1);
+    pushQuad(x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0);
+    pushQuad(x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0);
+    pushQuad(x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1);
+  }
+  const pos = new Float32Array(coords);
+  const bounds = normalizeMeshToOriginAndFloor(pos);
+  return {
+    name: 'CompositeBox',
+    sourceFormat: 'sample',
+    positions: pos,
+    triangleSlotIndices: new Uint16Array((coords.length / 9) | 0),
+    materialSlots: [{ slotIndex: 0, name: 'Red', colorHex: '#D7282F' }],
+    bounds,
+    metadataNotes: [],
+  };
+}
+
 function createBoxMesh(wx: number, hy: number, dz: number): ImportedMeshData {
   const x0 = -wx / 2, x1 = wx / 2;
   const y0 = 0, y1 = hy;
@@ -202,5 +236,110 @@ describe('Anisotropic Voxelizer, Solver & Buildability Guarantees', () => {
       }
       expect(visited.size).toBe(smartRes.bricks.length);
     }
+  });
+
+  it('eliminates unnecessary clear support pillars on bridged T-overhangs while preserving exterior geometry and buildability', () => {
+    // Narrow central pillar supporting a 40mm (10-stud) cap -> >= 3-stud overhang on both -X and +X
+    const mesh = createBoxesMesh([
+      { minX: -4.5, maxX: 4.5, minY: 0, maxY: 16, minZ: -4.5, maxZ: 4.5 },
+      { minX: -20, maxX: 20, minY: 16, maxY: 28, minZ: -6, maxZ: 6 },
+    ]);
+    const edit = createDefaultModelEditState('#D7282F');
+    edit.targetStuds = 10;
+    const tm = applyModelEdits(mesh, edit);
+
+    const legacyOpts = { ...createDefaultSolverOptions(), minimizeSupports: false };
+    const legacyGrid = voxelizeMesh(tm, legacyOpts);
+    const legacyRes = solveBricksFromVoxels(legacyGrid, legacyOpts);
+
+    const minOpts = { ...createDefaultSolverOptions(), minimizeSupports: true };
+    const minGrid = voxelizeMesh(tm, minOpts);
+    const minRes = solveBricksFromVoxels(minGrid, minOpts);
+
+    expect(minRes.report.isBuildable).toBe(true);
+    expect(minRes.report.collisionCount).toBe(0);
+    expect(minRes.report.floatingBrickIds).toEqual([]);
+    expect(minRes.report.unsupportedBrickIds).toEqual([]);
+    expect(minRes.report.disconnectedComponentCount).toBe(1);
+    expect(legacyRes.stats.autoSupportBricks).toBeGreaterThan(0);
+    expect(minRes.stats.autoSupportBricks).toBe(0);
+    expect(minRes.stats.autoSupportBricks).toBeLessThan(legacyRes.stats.autoSupportBricks);
+
+    // Every original non-support exterior voxel must still be covered
+    const covered = new Set<string>();
+    for (const b of minRes.bricks) {
+      if (b.isAutoSupport) continue;
+      for (const c of getBrickOccupiedCells(b)) {
+        covered.add(`${c.x},${c.y},${c.z}`);
+      }
+    }
+    const { sizeX, sizeY, sizeZ } = minGrid;
+    for (let y = 0; y < sizeY; y++) {
+      for (let z = 0; z < sizeZ; z++) {
+        for (let x = 0; x < sizeX; x++) {
+          const id = (y * sizeZ + z) * sizeX + x;
+          if (minGrid.occupied[id] && minGrid.isAutoSupport[id] === 0 && minGrid.isInterior[id] === 0) {
+            expect(covered.has(`${x},${y},${z}`)).toBe(true);
+          }
+        }
+      }
+    }
+  });
+
+  it('uses compact shelf/bracket supports for floating overhangs above a lower shelf', () => {
+    // Wide base shelf + central neck + downward-hanging wing sitting over shelf & air
+    const mesh = createBoxesMesh([
+      { minX: -24, maxX: 24, minY: 0, maxY: 12, minZ: -10, maxZ: 10 },
+      { minX: -8, maxX: 8, minY: 12, maxY: 32, minZ: -8, maxZ: 8 },
+      { minX: -24, maxX: 24, minY: 22, maxY: 32, minZ: -8, maxZ: 8 },
+      // Downward-hanging floating island wing on +X side hovering above the shelf
+      { minX: 16, maxX: 24, minY: 16, maxY: 22, minZ: -8, maxZ: 8 },
+    ]);
+    const edit = createDefaultModelEditState('#D7282F');
+    edit.targetStuds = 12;
+    const tm = applyModelEdits(mesh, edit);
+
+    const legacyOpts = { ...createDefaultSolverOptions(), minimizeSupports: false };
+    const legacyRes = solveBricksFromVoxels(voxelizeMesh(tm, legacyOpts), legacyOpts);
+
+    const minOpts = { ...createDefaultSolverOptions(), minimizeSupports: true };
+    const minRes = solveBricksFromVoxels(voxelizeMesh(tm, minOpts), minOpts);
+
+    expect(minRes.report.isBuildable).toBe(true);
+    expect(minRes.report.collisionCount).toBe(0);
+    expect(minRes.report.floatingBrickIds).toEqual([]);
+    expect(minRes.report.unsupportedBrickIds).toEqual([]);
+    expect(minRes.report.disconnectedComponentCount).toBe(1);
+    expect(minRes.stats.autoSupportBricks).toBeLessThanOrEqual(legacyRes.stats.autoSupportBricks);
+  });
+
+  it('minimizes clear support bricks across all 4 sample models while staying 100% buildable', () => {
+    let totalLegacySupport = 0;
+    let totalMinimizedSupport = 0;
+
+    for (const info of SAMPLE_MODELS) {
+      const sample = createSampleModel(info.id);
+      const edit = createDefaultModelEditState();
+      edit.targetStuds = info.defaultTargetStuds;
+      const tm = applyModelEdits(sample, edit);
+
+      const legacyOpts = { ...createDefaultSolverOptions(), minimizeSupports: false };
+      const legacyRes = solveBricksFromVoxels(voxelizeMesh(tm, legacyOpts), legacyOpts);
+
+      const minOpts = { ...createDefaultSolverOptions(), minimizeSupports: true };
+      const minRes = solveBricksFromVoxels(voxelizeMesh(tm, minOpts), minOpts);
+
+      totalLegacySupport += legacyRes.stats.autoSupportBricks;
+      totalMinimizedSupport += minRes.stats.autoSupportBricks;
+
+      expect(minRes.report.isBuildable).toBe(true);
+      expect(minRes.report.collisionCount).toBe(0);
+      expect(minRes.report.floatingBrickIds).toEqual([]);
+      expect(minRes.report.unsupportedBrickIds).toEqual([]);
+      expect(minRes.report.disconnectedComponentCount).toBe(1);
+      expect(minRes.stats.autoSupportBricks).toBeLessThanOrEqual(legacyRes.stats.autoSupportBricks);
+    }
+
+    expect(totalMinimizedSupport).toBeLessThan(totalLegacySupport);
   });
 });

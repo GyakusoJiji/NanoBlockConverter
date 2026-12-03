@@ -1,8 +1,9 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Blocks,
   BookOpen,
   Box,
+  ChevronDown,
   Film,
   FolderOpen,
   Globe,
@@ -39,7 +40,27 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 }) => {
   const meshFileRef = useRef<HTMLInputElement | null>(null);
   const jsonFileRef = useRef<HTMLInputElement | null>(null);
+  const menuWrapRef = useRef<HTMLDivElement | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const { locale, toggleLocale, t } = useI18n();
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (menuWrapRef.current && !menuWrapRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
 
   return (
     <header className="topbar">
@@ -121,43 +142,85 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           <span>{t.header.openMesh}</span>
         </button>
 
-        <select
-          className="select-compact"
-          value=""
-          onChange={(e) => {
-            const val = e.target.value as SampleModelId;
-            if (val) onLoadSample(val);
-          }}
-          title={t.header.sampleTitle}
-        >
-          <option value="" disabled>
-            {t.header.samplePlaceholder}
-          </option>
-          {SAMPLE_MODELS.map((s) => (
-            <option key={s.id} value={s.id}>
-              {locale === 'en' ? s.nameEn : s.nameJa}
-            </option>
-          ))}
-        </select>
+        <div className="menu-dropdown-wrap" ref={menuWrapRef}>
+          <button
+            type="button"
+            className={`btn btn-ghost ${menuOpen ? 'active' : ''}`}
+            onClick={() => setMenuOpen((o) => !o)}
+            aria-expanded={menuOpen}
+            aria-haspopup="menu"
+          >
+            <FolderOpen size={15} />
+            <span>{t.header.projectMenu}</span>
+            <ChevronDown size={14} />
+          </button>
 
-        <button
-          className="btn btn-ghost"
-          onClick={onSaveProject}
-          disabled={!hasBricks}
-          title={t.header.saveTitle}
-        >
-          <Save size={15} />
-          <span>{t.header.save}</span>
-        </button>
+          {menuOpen && (
+            <div className="menu-dropdown" role="menu">
+              <div className="menu-group-label">{t.header.samplesGroupLabel}</div>
+              {SAMPLE_MODELS.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  role="menuitem"
+                  className="menu-item"
+                  onClick={() => {
+                    onLoadSample(s.id);
+                    setMenuOpen(false);
+                  }}
+                >
+                  <Sparkles size={14} className="menu-item-icon" />
+                  <div className="menu-item-text">
+                    <span className="menu-item-title">
+                      {locale === 'en' ? s.nameEn : s.nameJa}
+                    </span>
+                    <span className="menu-item-sub">
+                      {locale === 'en' ? s.subtitleEn : s.subtitleJa}
+                    </span>
+                  </div>
+                </button>
+              ))}
 
-        <button
-          className="btn btn-ghost"
-          onClick={() => jsonFileRef.current?.click()}
-          title={t.header.loadTitle}
-        >
-          <FolderOpen size={15} />
-          <span>{t.header.load}</span>
-        </button>
+              <div className="menu-divider" />
+              <div className="menu-group-label">{t.header.projectGroupLabel}</div>
+
+              <button
+                type="button"
+                role="menuitem"
+                className="menu-item"
+                disabled={!hasBricks}
+                title={t.header.saveTitle}
+                onClick={() => {
+                  onSaveProject();
+                  setMenuOpen(false);
+                }}
+              >
+                <Save size={14} className="menu-item-icon" />
+                <div className="menu-item-text">
+                  <span className="menu-item-title">{t.header.save}</span>
+                  <span className="menu-item-sub">{t.header.saveTitle}</span>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                className="menu-item"
+                title={t.header.loadTitle}
+                onClick={() => {
+                  jsonFileRef.current?.click();
+                  setMenuOpen(false);
+                }}
+              >
+                <FolderOpen size={14} className="menu-item-icon" />
+                <div className="menu-item-text">
+                  <span className="menu-item-title">{t.header.load}</span>
+                  <span className="menu-item-sub">{t.header.loadTitle}</span>
+                </div>
+              </button>
+            </div>
+          )}
+        </div>
 
         <button
           className="btn btn-outline"

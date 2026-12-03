@@ -508,26 +508,30 @@ export function voxelizeMesh(
     }
   }
 
-  // Step 5: Compute interior flags (all 6 neighbors occupied)
+  // Step 5: Compute interior flags (all 6 neighbors occupied by non-support voxels)
   const updateInteriorFlags = () => {
     for (let y = 0; y < gy; y++) {
       for (let z = 0; z < gz; z++) {
         for (let x = 0; x < gx; x++) {
           const id = idxOf(x, y, z);
-          if (!occupied[id]) {
+          if (!occupied[id] || isAutoSupport[id]) {
             isInterior[id] = 0;
             continue;
           }
+          const isModel = (nx: number, ny: number, nz: number) => {
+            const nid = idxOf(nx, ny, nz);
+            return occupied[nid] === 1 && isAutoSupport[nid] === 0;
+          };
           const inside =
             x > 0 && x + 1 < gx &&
             y > 0 && y + 1 < gy &&
             z > 0 && z + 1 < gz &&
-            occupied[idxOf(x - 1, y, z)] &&
-            occupied[idxOf(x + 1, y, z)] &&
-            occupied[idxOf(x, y - 1, z)] &&
-            occupied[idxOf(x, y + 1, z)] &&
-            occupied[idxOf(x, y, z - 1)] &&
-            occupied[idxOf(x, y, z + 1)];
+            isModel(x - 1, y, z) &&
+            isModel(x + 1, y, z) &&
+            isModel(x, y - 1, z) &&
+            isModel(x, y + 1, z) &&
+            isModel(x, y, z - 1) &&
+            isModel(x, y, z + 1);
           isInterior[id] = inside ? 1 : 0;
         }
       }
@@ -769,31 +773,162 @@ export function voxelizeMesh(
   // Step 8: Voxel-level Buildability Pre-Repair (eliminate floating overhang islands & excess cantilevers)
   let autoSupportVoxelCount = 0;
   if (options.supportMode !== 'none') {
+    const minimizeSupports = options.minimizeSupports !== false;
     const clearColorIdx =
       options.supportMode === 'clear_pillars' ? registerColor('clear') : -1;
+
+    const placeSupportVoxel = (vx: number, vy: number, vz: number, fallbackCol: number) => {
+      const sid = idxOf(vx, vy, vz);
+      if (occupied[sid]) return;
+      const internalCavityPost =
+        options.hollowMode === 'smart_hollow' && origInteriorMask[sid] === 1;
+      occupied[sid] = 1;
+      if (internalCavityPost) {
+        isAutoSupport[sid] = 0;
+        isInterior[sid] = 1;
+        colorIndex[sid] = fallbackCol;
+      } else {
+        isAutoSupport[sid] = 1;
+        isInterior[sid] = 0;
+        colorIndex[sid] = clearColorIdx >= 0 ? clearColorIdx : fallbackCol;
+        if (solidOccupied && solidColorIndex && !solidOccupied[sid]) {
+          solidOccupied[sid] = 1;
+          solidColorIndex[sid] = colorIndex[sid];
+        }
+        autoSupportVoxelCount++;
+      }
+    };
 
     const dropSupportFrom = (sx: number, startY: number, sz: number, fallbackCol: number) => {
       for (let pyIdx = startY - 1; pyIdx >= 0; pyIdx--) {
         const sid = idxOf(sx, pyIdx, sz);
         if (occupied[sid]) break;
+        placeSupportVoxel(sx, pyIdx, sz, fallbackCol);
+      }
+    };
+
+    const measureDropCost = (sx: number, startY: number, sz: number) => {
+      let externalClearCount = 0;
+      let totalDrop = 0;
+      let hitModel = false;
+      for (let pyIdx = startY - 1; pyIdx >= 0; pyIdx--) {
+        const sid = idxOf(sx, pyIdx, sz);
+        if (occupied[sid]) {
+          if (isAutoSupport[sid] === 0) hitModel = true;
+          break;
+        }
+        totalDrop++;
         const internalCavityPost =
           options.hollowMode === 'smart_hollow' && origInteriorMask[sid] === 1;
-        occupied[sid] = 1;
-        if (internalCavityPost) {
-          isAutoSupport[sid] = 0;
-          isInterior[sid] = 1;
-          colorIndex[sid] = fallbackCol;
-        } else {
-          isAutoSupport[sid] = 1;
-          isInterior[sid] = 0;
-          colorIndex[sid] = clearColorIdx >= 0 ? clearColorIdx : fallbackCol;
-          if (solidOccupied && solidColorIndex && !solidOccupied[sid]) {
-            solidOccupied[sid] = 1;
-            solidColorIndex[sid] = colorIndex[sid];
-          }
-          autoSupportVoxelCount++;
+        if (!internalCavityPost) externalClearCount++;
+      }
+      return { externalClearCount, totalDrop, hitModel };
+    };
+
+    const findShortBracketSupport = (
+      sx: number,
+      startY: number,
+      sz: number
+    ): { cells: Array<[number, number, number]>; brickCost: number; len: number; onModel: boolean } | null => {
+      const py = startY - 1;
+      if (py < 1) return null;
+      if (occupied[idxOf(sx, py, sz)]) return null;
+
+      const dirs: Array<[number, number]> = [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ];
+
+      // Try 1x2 bracket first (lands 1 stud away on py-1)
+      let best2: { cells: Array<[number, number, number]>; onModel: boolean } | null = null;
+      for (const [dx, dz] of dirs) {
+        const nx = sx + dx;
+        const nz = sz + dz;
+        if (nx < 0 || nx >= gx || nz < 0 || nz >= gz) continue;
+        if (occupied[idxOf(nx, py, nz)]) continue;
+        const anchorId = idxOf(nx, py - 1, nz);
+        if (!occupied[anchorId]) continue;
+        const onModel = isAutoSupport[anchorId] === 0;
+        if (!best2 || (onModel && !best2.onModel)) {
+          best2 = {
+            cells: [
+              [sx, py, sz],
+              [nx, py, nz],
+            ],
+            onModel,
+          };
+          if (onModel) break;
         }
       }
+      if (best2) {
+        return { cells: best2.cells, brickCost: 1, len: 2, onModel: best2.onModel };
+      }
+
+      // Try 1x4 bracket (offsets 0..3 empty at py, offsets 2 & 3 supported at py-1)
+      let best4: { cells: Array<[number, number, number]>; onModel: boolean } | null = null;
+      for (const [dx, dz] of dirs) {
+        const ex = sx + dx * 3;
+        const ez = sz + dz * 3;
+        if (ex < 0 || ex >= gx || ez < 0 || ez >= gz) continue;
+        const cells: Array<[number, number, number]> = [];
+        let emptyOk = true;
+        for (let k = 0; k < 4; k++) {
+          const cx = sx + dx * k;
+          const cz = sz + dz * k;
+          if (occupied[idxOf(cx, py, cz)]) {
+            emptyOk = false;
+            break;
+          }
+          cells.push([cx, py, cz]);
+        }
+        if (!emptyOk) continue;
+        const a2 = idxOf(sx + dx * 2, py - 1, sz + dz * 2);
+        const a3 = idxOf(sx + dx * 3, py - 1, sz + dz * 3);
+        if (!occupied[a2] || !occupied[a3]) continue;
+        const onModel = isAutoSupport[a2] === 0 || isAutoSupport[a3] === 0;
+        if (!best4 || (onModel && !best4.onModel)) {
+          best4 = { cells, onModel };
+          if (onModel) break;
+        }
+      }
+      if (best4) {
+        return { cells: best4.cells, brickCost: 1, len: 4, onModel: best4.onModel };
+      }
+
+      return null;
+    };
+
+    const effectiveSupportCost = (sx: number, startY: number, sz: number) => {
+      const drop = measureDropCost(sx, startY, sz);
+      if (drop.externalClearCount >= 3) {
+        const bracket = findShortBracketSupport(sx, startY, sz);
+        if (bracket) {
+          if (bracket.len === 2 && drop.externalClearCount >= 3) {
+            return { brickCost: 1, totalDrop: drop.totalDrop, bracket };
+          }
+          if (bracket.len === 4 && drop.externalClearCount >= 5) {
+            return { brickCost: 1, totalDrop: drop.totalDrop, bracket };
+          }
+        }
+      }
+      return { brickCost: drop.externalClearCount, totalDrop: drop.totalDrop, bracket: null };
+    };
+
+    const placeMinimalSupportFrom = (sx: number, startY: number, sz: number, fallbackCol: number) => {
+      if (!minimizeSupports) {
+        dropSupportFrom(sx, startY, sz, fallbackCol);
+        return;
+      }
+      const plan = effectiveSupportCost(sx, startY, sz);
+      if (plan.bracket) {
+        for (const [bx, by, bz] of plan.bracket.cells) {
+          placeSupportVoxel(bx, by, bz, fallbackCol);
+        }
+        return;
+      }
+      dropSupportFrom(sx, startY, sz, fallbackCol);
     };
 
     // Scan bottom-up so pillars inserted on upper layers naturally rest on lower layers
@@ -829,10 +964,72 @@ export function voxelizeMesh(
             tryN(cur.x, cur.z - 1);
           }
 
+          const spreadBfsFrom = (
+            distMap: Int16Array,
+            seeds: Array<{ x: number; z: number }>,
+            resetSeeds: boolean
+          ) => {
+            const bq: Array<{ x: number; z: number }> = [];
+            for (const s of seeds) {
+              if (resetSeeds || distMap[layerIdx(s.x, s.z)] > 0) {
+                distMap[layerIdx(s.x, s.z)] = 0;
+                bq.push({ x: s.x, z: s.z });
+              }
+            }
+            let head = 0;
+            while (head < bq.length) {
+              const cur = bq[head++];
+              const d = distMap[layerIdx(cur.x, cur.z)];
+              const tryStep = (nx: number, nz: number) => {
+                if (nx < 0 || nx >= gx || nz < 0 || nz >= gz) return;
+                if (!occupied[idxOf(nx, y, nz)]) return;
+                const li = layerIdx(nx, nz);
+                if (distMap[li] > d + 1) {
+                  distMap[li] = d + 1;
+                  bq.push({ x: nx, z: nz });
+                }
+              };
+              tryStep(cur.x + 1, cur.z);
+              tryStep(cur.x - 1, cur.z);
+              tryStep(cur.x, cur.z + 1);
+              tryStep(cur.x, cur.z - 1);
+            }
+          };
+
+          const isDirectlyBrickBridgeable = (
+            cx: number,
+            cz: number,
+            distMap: Int16Array
+          ): boolean => {
+            if (distMap[layerIdx(cx, cz)] <= 2) return true;
+            const srcId = idxOf(cx, y, cz);
+            const srcCol = colorIndex[srcId];
+            const srcInterior = isInterior[srcId] === 1;
+            for (const [dx, dz] of [
+              [1, 0],
+              [-1, 0],
+              [0, 1],
+              [0, -1],
+            ]) {
+              for (let step = 1; step <= 4; step++) {
+                const nx = cx + dx * step;
+                const nz = cz + dz * step;
+                if (nx < 0 || nx >= gx || nz < 0 || nz >= gz) break;
+                const nid = idxOf(nx, y, nz);
+                if (!occupied[nid] || isAutoSupport[nid] === 1) break;
+                const colMatch =
+                  colorIndex[nid] === srcCol ||
+                  (options.internalColorBridging && (isInterior[nid] === 1 || srcInterior));
+                if (!colMatch) break;
+                if (distMap[layerIdx(nx, nz)] === 0) return true;
+              }
+            }
+            return false;
+          };
+
           const supportedCells = comp.filter((c) => c.supported);
           if (supportedCells.length === 0) {
             // Completely floating overhang island at layer y!
-            // Pick center-most cell (and extremes if wide) to drop support pillar(s)
             let cx = 0;
             let cz = 0;
             for (const c of comp) {
@@ -841,85 +1038,109 @@ export function voxelizeMesh(
             }
             cx /= comp.length;
             cz /= comp.length;
-            comp.sort(
-              (a, b) =>
-                (a.x - cx) ** 2 + (a.z - cz) ** 2 - ((b.x - cx) ** 2 + (b.z - cz) ** 2)
-            );
-            const anchor = comp[0];
-            dropSupportFrom(anchor.x, y, anchor.z, colorIndex[idxOf(anchor.x, y, anchor.z)]);
-            // If island is wide (>= 5 cells), add a second stabilizing pillar
-            if (comp.length >= 5) {
-              const far = comp[comp.length - 1];
-              if (Math.abs(far.x - anchor.x) + Math.abs(far.z - anchor.z) >= 2) {
-                dropSupportFrom(far.x, y, far.z, colorIndex[idxOf(far.x, y, far.z)]);
+
+            if (!minimizeSupports) {
+              comp.sort(
+                (a, b) =>
+                  (a.x - cx) ** 2 + (a.z - cz) ** 2 - ((b.x - cx) ** 2 + (b.z - cz) ** 2)
+              );
+              const anchor = comp[0];
+              dropSupportFrom(anchor.x, y, anchor.z, colorIndex[idxOf(anchor.x, y, anchor.z)]);
+              if (comp.length >= 5) {
+                const far = comp[comp.length - 1];
+                if (Math.abs(far.x - anchor.x) + Math.abs(far.z - anchor.z) >= 2) {
+                  dropSupportFrom(far.x, y, far.z, colorIndex[idxOf(far.x, y, far.z)]);
+                }
+              }
+            } else {
+              const scoredComp = comp.map((c) => {
+                const cost = effectiveSupportCost(c.x, y, c.z);
+                return {
+                  cell: c,
+                  brickCost: cost.brickCost,
+                  totalDrop: cost.totalDrop,
+                  distSq: (c.x - cx) ** 2 + (c.z - cz) ** 2,
+                };
+              });
+              scoredComp.sort((a, b) => {
+                if (a.brickCost !== b.brickCost) return a.brickCost - b.brickCost;
+                if (a.totalDrop !== b.totalDrop) return a.totalDrop - b.totalDrop;
+                return a.distSq - b.distSq;
+              });
+
+              const anchor = scoredComp[0].cell;
+              placeMinimalSupportFrom(
+                anchor.x,
+                y,
+                anchor.z,
+                colorIndex[idxOf(anchor.x, y, anchor.z)]
+              );
+
+              // Only add further supports if cells cannot be directly bridged by a real brick
+              const distMap = new Int16Array(gx * gz).fill(999);
+              spreadBfsFrom(distMap, [anchor], true);
+              while (true) {
+                let bestExtra: { x: number; z: number; brickCost: number; d: number } | null = null;
+                for (const sc of scoredComp) {
+                  if (isDirectlyBrickBridgeable(sc.cell.x, sc.cell.z, distMap)) continue;
+                  const d = distMap[layerIdx(sc.cell.x, sc.cell.z)];
+                  const fresh = effectiveSupportCost(sc.cell.x, y, sc.cell.z);
+                  if (
+                    !bestExtra ||
+                    fresh.brickCost < bestExtra.brickCost ||
+                    (fresh.brickCost === bestExtra.brickCost && d > bestExtra.d)
+                  ) {
+                    bestExtra = { x: sc.cell.x, z: sc.cell.z, brickCost: fresh.brickCost, d };
+                  }
+                }
+                if (!bestExtra) break;
+                placeMinimalSupportFrom(
+                  bestExtra.x,
+                  y,
+                  bestExtra.z,
+                  colorIndex[idxOf(bestExtra.x, y, bestExtra.z)]
+                );
+                spreadBfsFrom(distMap, [{ x: bestExtra.x, z: bestExtra.z }], true);
               }
             }
           } else {
             // Check horizontal cantilever reach from supported cells inside this component
             const distMap = new Int16Array(gx * gz).fill(999);
-            const bfsQ: Array<{ x: number; z: number }> = [];
-            for (const sc of supportedCells) {
-              distMap[layerIdx(sc.x, sc.z)] = 0;
-              bfsQ.push({ x: sc.x, z: sc.z });
-            }
-            let head = 0;
-            while (head < bfsQ.length) {
-              const cur = bfsQ[head++];
-              const d = distMap[layerIdx(cur.x, cur.z)];
-              const tryStep = (nx: number, nz: number) => {
-                if (nx < 0 || nx >= gx || nz < 0 || nz >= gz) return;
-                if (!occupied[idxOf(nx, y, nz)]) return;
-                const li = layerIdx(nx, nz);
-                if (distMap[li] > d + 1) {
-                  distMap[li] = d + 1;
-                  bfsQ.push({ x: nx, z: nz });
-                }
-              };
-              tryStep(cur.x + 1, cur.z);
-              tryStep(cur.x - 1, cur.z);
-              tryStep(cur.x, cur.z + 1);
-              tryStep(cur.x, cur.z - 1);
-            }
+            spreadBfsFrom(distMap, supportedCells, true);
 
-            // Greedy farthest-point minimal pillars: place 1 pillar at max distance >= 3 and re-spread BFS
             while (true) {
-              let bestCell: { x: number; z: number } | null = null;
-              let maxDist = 2;
-              for (const c of comp) {
-                const d = distMap[layerIdx(c.x, c.z)];
-                if (d > maxDist) {
-                  maxDist = d;
-                  bestCell = c;
+              let bestCell: { x: number; z: number; cost: number; d: number } | null = null;
+              if (!minimizeSupports) {
+                let maxDist = 2;
+                for (const c of comp) {
+                  const d = distMap[layerIdx(c.x, c.z)];
+                  if (d > maxDist) {
+                    maxDist = d;
+                    bestCell = { x: c.x, z: c.z, cost: 0, d };
+                  }
+                }
+              } else {
+                for (const c of comp) {
+                  if (isDirectlyBrickBridgeable(c.x, c.z, distMap)) continue;
+                  const d = distMap[layerIdx(c.x, c.z)];
+                  const est = effectiveSupportCost(c.x, y, c.z);
+                  if (
+                    !bestCell ||
+                    est.brickCost < bestCell.cost ||
+                    (est.brickCost === bestCell.cost && d > bestCell.d)
+                  ) {
+                    bestCell = { x: c.x, z: c.z, cost: est.brickCost, d };
+                  }
                 }
               }
               if (!bestCell) break;
-              dropSupportFrom(
+              placeMinimalSupportFrom(
                 bestCell.x,
                 y,
                 bestCell.z,
                 colorIndex[idxOf(bestCell.x, y, bestCell.z)]
               );
-              const bestLi = layerIdx(bestCell.x, bestCell.z);
-              distMap[bestLi] = 0;
-              const uq: Array<{ x: number; z: number }> = [bestCell];
-              let uh = 0;
-              while (uh < uq.length) {
-                const cur = uq[uh++];
-                const d = distMap[layerIdx(cur.x, cur.z)];
-                const tryStep = (nx: number, nz: number) => {
-                  if (nx < 0 || nx >= gx || nz < 0 || nz >= gz) return;
-                  if (!occupied[idxOf(nx, y, nz)]) return;
-                  const li = layerIdx(nx, nz);
-                  if (distMap[li] > d + 1) {
-                    distMap[li] = d + 1;
-                    uq.push({ x: nx, z: nz });
-                  }
-                };
-                tryStep(cur.x + 1, cur.z);
-                tryStep(cur.x - 1, cur.z);
-                tryStep(cur.x, cur.z + 1);
-                tryStep(cur.x, cur.z - 1);
-              }
+              spreadBfsFrom(distMap, [{ x: bestCell.x, z: bestCell.z }], true);
             }
           }
         }

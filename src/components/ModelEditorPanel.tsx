@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  ArrowRight,
   FlipHorizontal2,
   RotateCcw,
   RotateCw,
@@ -20,7 +19,6 @@ interface ModelEditorPanelProps {
   onChangeEditState: (updater: (prev: ModelEditState) => ModelEditState) => void;
   onResetEditState: () => void;
   onToggleWireframe: () => void;
-  onGoToConvert: () => void;
 }
 
 export const ModelEditorPanel: React.FC<ModelEditorPanelProps> = ({
@@ -31,7 +29,6 @@ export const ModelEditorPanel: React.FC<ModelEditorPanelProps> = ({
   onChangeEditState,
   onResetEditState,
   onToggleWireframe,
-  onGoToConvert,
 }) => {
   const { locale, t } = useI18n();
   const estStudX = transformedMesh
@@ -234,77 +231,77 @@ export const ModelEditorPanel: React.FC<ModelEditorPanelProps> = ({
         </label>
       </div>
 
-      {/* Simplify & Crop */}
-      <div className="panel-section">
-        <div className="section-header">
-          <h3>
+      {/* Simplify & Crop (Collapsible Progressive Disclosure) */}
+      <details className="panel-accordion">
+        <summary>
+          <span className="accordion-title">
             <Scissors size={14} /> {t.modelEditor.simplifyCropTitle}
-          </h3>
+          </span>
           <button
+            type="button"
             className={`btn-xs ${showWireframe ? 'active' : ''}`}
-            onClick={onToggleWireframe}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onToggleWireframe();
+            }}
           >
             {t.modelEditor.wireframe}
           </button>
-        </div>
+        </summary>
 
-        <div className="field-label">
-          <span>{t.modelEditor.meshSimplifyLabel}</span>
-          <div className="segmented-4">
-            {([0, 1, 2, 3] as const).map((lvl) => (
-              <button
-                key={lvl}
-                className={editState.simplifyLevel === lvl ? 'active' : ''}
-                onClick={() => onChangeEditState((p) => ({ ...p, simplifyLevel: lvl }))}
-              >
-                {t.modelEditor.simplifyLevels[lvl]}
-              </button>
-            ))}
+        <div className="accordion-body">
+          <div className="field-label">
+            <span>{t.modelEditor.meshSimplifyLabel}</span>
+            <div className="segmented-4">
+              {([0, 1, 2, 3] as const).map((lvl) => (
+                <button
+                  key={lvl}
+                  className={editState.simplifyLevel === lvl ? 'active' : ''}
+                  onClick={() => onChangeEditState((p) => ({ ...p, simplifyLevel: lvl }))}
+                >
+                  {t.modelEditor.simplifyLevels[lvl]}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="crop-grid">
+            <label className="mini-slider">
+              <span>{t.modelEditor.cropMinY(Math.round(editState.crop.minY * 100))}</span>
+              <input
+                type="range"
+                min={0}
+                max={0.8}
+                step={0.05}
+                value={editState.crop.minY}
+                onChange={(e) =>
+                  onChangeEditState((p) => ({
+                    ...p,
+                    crop: { ...p.crop, minY: Number(e.target.value) },
+                  }))
+                }
+              />
+            </label>
+            <label className="mini-slider">
+              <span>{t.modelEditor.cropMaxY(Math.round(editState.crop.maxY * 100))}</span>
+              <input
+                type="range"
+                min={0.2}
+                max={1}
+                step={0.05}
+                value={editState.crop.maxY}
+                onChange={(e) =>
+                  onChangeEditState((p) => ({
+                    ...p,
+                    crop: { ...p.crop, maxY: Number(e.target.value) },
+                  }))
+                }
+              />
+            </label>
           </div>
         </div>
-
-        <div className="crop-grid">
-          <label className="mini-slider">
-            <span>{t.modelEditor.cropMinY(Math.round(editState.crop.minY * 100))}</span>
-            <input
-              type="range"
-              min={0}
-              max={0.8}
-              step={0.05}
-              value={editState.crop.minY}
-              onChange={(e) =>
-                onChangeEditState((p) => ({
-                  ...p,
-                  crop: { ...p.crop, minY: Number(e.target.value) },
-                }))
-              }
-            />
-          </label>
-          <label className="mini-slider">
-            <span>{t.modelEditor.cropMaxY(Math.round(editState.crop.maxY * 100))}</span>
-            <input
-              type="range"
-              min={0.2}
-              max={1}
-              step={0.05}
-              value={editState.crop.maxY}
-              onChange={(e) =>
-                onChangeEditState((p) => ({
-                  ...p,
-                  crop: { ...p.crop, maxY: Number(e.target.value) },
-                }))
-              }
-            />
-          </label>
-        </div>
-      </div>
-
-      <div className="panel-footer">
-        <button className="btn btn-primary btn-full" onClick={onGoToConvert}>
-          <span>{t.modelEditor.executeConvert}</span>
-          <ArrowRight size={16} />
-        </button>
-      </div>
+      </details>
     </div>
   );
 };

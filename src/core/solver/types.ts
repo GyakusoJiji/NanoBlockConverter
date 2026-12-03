@@ -11,6 +11,7 @@ export interface SolverOptions {
   hollowMode: HollowMode;
   simplifyStrength: 0 | 1 | 2;
   supportMode: SupportMode;
+  minimizeSupports: boolean;
   baseplate: BaseplateOption;
   strictBuildability: boolean;
   internalColorBridging: boolean;
@@ -26,6 +27,7 @@ export function createDefaultSolverOptions(): SolverOptions {
     hollowMode: 'solid',
     simplifyStrength: 1,
     supportMode: 'clear_pillars',
+    minimizeSupports: true,
     baseplate: 'none',
     strictBuildability: true,
     internalColorBridging: true,
